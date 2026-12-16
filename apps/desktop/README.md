@@ -33,9 +33,13 @@ npm --prefix apps/desktop run build
 
 # Release executable (no installer bundle)
 npm --prefix apps/desktop run tauri build -- --no-bundle
+
+# One-click launcher (prefers target/release, then releases fallback)
+scripts\run-lumina.bat
 ```
 
 The release executable is written to `target/release/lumina-desktop.exe` (workspace root `target/`).
+After a build, the launcher starts that newest executable; copy it to `releases/lumina-desktop.exe` when refreshing the portable fallback.
 
 ## Verification
 

@@ -2,8 +2,17 @@
 setlocal
 cd /d "%~dp0.."
 
-if exist "releases\lumina-desktop.exe" (
-  start "" "releases\lumina-desktop.exe" %*
+set "BUILD_EXE=target\release\lumina-desktop.exe"
+set "RELEASE_EXE=releases\lumina-desktop.exe"
+
+rem Prefer the latest local release build; releases\ is the portable fallback.
+if exist "%BUILD_EXE%" (
+  start "" "%BUILD_EXE%" %*
+  exit /b 0
+)
+
+if exist "%RELEASE_EXE%" (
+  start "" "%RELEASE_EXE%" %*
   exit /b 0
 )
 

@@ -37,6 +37,12 @@ Windows build artifacts are kept in `releases/`:
 
 > Generated binaries and `target/` are ignored by Git. Build them locally with the commands below.
 
+The one-click launcher is `scripts/run-lumina.bat`. It starts the newest local build from `target/release/lumina-desktop.exe` first and falls back to the portable copy in `releases/lumina-desktop.exe`. After rebuilding, refresh the portable copy if you want `releases/` to match:
+
+```powershell
+Copy-Item target\release\lumina-desktop.exe releases\lumina-desktop.exe -Force
+```
+
 ### Development
 
 Prerequisites: Rust stable, Node.js 20+, npm, and the Tauri 2 platform dependencies for your OS.
@@ -53,6 +59,7 @@ npm --prefix apps/desktop run tauri build
 ```
 
 The executable is written to `target/release/lumina-desktop.exe`; installers are written under `target/release/bundle/`.
+The launcher (`scripts/run-lumina.bat`) always prefers this newer executable over the portable fallback.
 
 ## Keyboard shortcuts
 
