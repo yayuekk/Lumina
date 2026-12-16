@@ -21,7 +21,7 @@ const DEFAULT_LAYOUT = {
   consoleHeight: 190,
 };
 
-const DEFAULT_SETTINGS: AppSettings = { layout: DEFAULT_LAYOUT };
+const DEFAULT_SETTINGS: AppSettings = { layout: DEFAULT_LAYOUT, brightness: 1 };
 
 function isCoreError(value: unknown): value is CoreError {
   return typeof value === "object" && value !== null && "code" in value && "message" in value;
@@ -107,8 +107,13 @@ export function readStoredSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const brightness =
+      typeof parsed.brightness === "number" && Number.isFinite(parsed.brightness)
+        ? Math.min(1.2, Math.max(0.8, parsed.brightness))
+        : DEFAULT_SETTINGS.brightness;
     return {
       layout: { ...DEFAULT_LAYOUT, ...(parsed.layout ?? {}) },
+      brightness,
     };
   } catch {
     return DEFAULT_SETTINGS;

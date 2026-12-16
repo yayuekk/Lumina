@@ -1,6 +1,6 @@
 ---
 name: lumina-ide-ui
-description: Implement, extend, or review the LUMINA Agent IDE interface in this repository using the approved Orca-style flat dark three-column visual system. Use for any change to the desktop shell, theme, Sidebar, mode tabs, Code/Agent/Orchestrate workspaces, Detail panel, Composer, Console, resizable module boundaries, or UI states.
+description: Implement, extend, or review the LUMINA Agent IDE interface in this repository using the approved Orca-style flat dark three-column visual system. Use for any change to the desktop shell, theme, Sidebar, mode switcher, workspace file tabs, Code/Agent/Orchestrate workspaces, Detail panel, Composer, Console, resizable module boundaries, or UI states.
 metadata:
   short-description: Build LUMINA Agent IDE to the approved Orca-style design
 ---
@@ -54,12 +54,12 @@ LUMINA is an AI-native desktop code IDE with three first-class work modes and re
 
 The persistent shell concepts are:
 
-- **Left Sidebar**: global search, navigation, mode-specific files/agents/fleet section, Projects, footer.
-- **Center Workspace**: mode Tab Bar + active mode content + AI Composer + Center Footer.
+- **Left Sidebar**: global search, mode switcher (`Agents`, `Fleet`, `Code`), mode-specific files/agents/fleet section, Projects, footer.
+- **Center Workspace**: Code open-file tab strip (VS Code-style, closable), Agent/Orchestrate single workspace tab, active mode content + AI Composer + Center Footer.
 - **Right Detail**: contextual thread/task/worker panel + resizable Reply box.
 - **Resizable boundaries**: every main module edge can be dragged by the user.
 
-Never solve a feature by adding a permanent sidebar, a traditional full-width tab strip, or a permanent bottom terminal stack.
+Never solve a feature by adding a permanent sidebar, a center mode-tab strip, or a permanent bottom terminal stack.
 
 ## Layout contract
 
@@ -67,14 +67,14 @@ Reference canvas is 1600×960 logical pixels; application default is 1600×960 w
 
 ```text
 ┌──────────────────── Left Sidebar ────────────────────┬──────────── Center Workspace ────────────┬──────────── Right Detail ────────────┐
-│ traffic dots  Lumina                    panel toggle │ [Code] [Agent] [Orchestrate]  context +  │ [Thread 1] [Diff] [Files] [Activity] │
+│ traffic dots  Lumina                    panel toggle │ [TS auth.controller.ts ×] [TS session.ts ×] + │ [Thread 1] [Diff] [Files] [Activity] │
 │ Search                                                │ ───────────────────────────────────────  │ crumb / title / status / chips       │
-│ Tasks / Automations / Agents / Fleet / Files          │ mode-specific workspace                  │ chat row / done means                │
-│                                                       │  Code: filebar + editor + status         │ diff card / message card             │
+│ Agents / Fleet / Code                                 │ Code: filebar + editor + status          │ chat row / done means                │
+│                                                       │ Agent/Fleet: single workspace tab        │ diff card / message card             │
 │ Files / Agents / Fleet section                        │  Agent: activity stream                  │ activity list                        │
 │                                                       │  Orchestrate: plan/workers/activity      │                                      │
 │ Projects (resizable height)                           │ Console drawer (Code, resizable)         │                                      │
-│ footer                                                │ AI Composer (resizable)                  │ resizable Reply box                  │
+│ footer (gear + sun)                                   │ AI Composer (resizable)                  │ resizable Reply box                  │
 └───────────────────────────────────────────────────────┴──────────────────────────────────────────┴──────────────────────────────────────┘
 ```
 
@@ -110,7 +110,7 @@ Implementation rules:
 
 Current Tauri shell:
 
-- `apps/desktop/src/App.tsx` composes the three columns: `Sidebar`, `center-column` (`TabBar` + mode panes + `Composer` + `CenterFooter`), and `detail-column` (`DetailPanel` + `ReplyBox`).
+- `apps/desktop/src/App.tsx` composes the three columns: `Sidebar`, `center-column` (`TabBar` workspace tabs + mode panes + `Composer` + `CenterFooter`), and `detail-column` (`DetailPanel` + `ReplyBox`).
 - Mode panes stay mounted and toggle via `.mode-pane.is-active` so the CodeMirror editor state survives Agent/Orchestrate round trips.
 - `apps/desktop/src/components/Sidebar.tsx` owns navigation, file/agent/fleet sections, Projects, footer, and the Projects resize handle.
 - `apps/desktop/src/components/DetailPanel.tsx` owns detail tabs and thread/diff/files/activity content.
@@ -124,7 +124,7 @@ Legacy egui shell remains in `src/app.rs` (`AppMode`, `LayoutState`, `OrcaLayout
 
 - Header 48px: traffic light dots, `Lumina` wordmark, panel toggle icon.
 - Search: dark rounded input with magnifier; bound to `project_search`.
-- Nav row height 32px, active mode row uses `BG_SELECTED`.
+- Nav row height 32px; the three mode rows are `Agents` (6), `Fleet` (3), `Code`; active mode row uses `BG_SELECTED`.
 - `Code` section:
   - Header `Files` + workspace label + plus/more.
   - Demo tree must show all 18 rows without clipping.
@@ -137,15 +137,14 @@ Legacy egui shell remains in `src/app.rs` (`AppMode`, `LayoutState`, `OrcaLayout
 - `Projects`:
   - Default collapsed 40px header; drag top edge or click header to expand.
   - Expanded list shows project rows with branch metadata.
-- Footer 48px: settings/help icons, sound bars, context label.
+- Footer 48px: gear Settings button + sun Brightness settings popover (slider/presets, persisted via Rust core `AppSettings.brightness`), sound bars, context label.
 
-### Center mode Tab Bar
+### Center workspace tabs
 
-- Height 44px.
-- Tabs: `Code`, `Agent`, `Orchestrate`; active tab has `#202020` background and bottom 2px accent/white line.
-- Context tabs after mode tabs, hidden/skipped when width is too small.
-- `+` button on the right of context tabs; orange status dot and more icon at far right.
-- Clicking mode tab switches `AppMode`; sidebar nav also switches mode.
+- Height 44px; no center mode-switching tabs.
+- Code: VS Code-style open file tabs, each with borderless file glyph, name, dirty dot, and close `×`; active tab has `#202020` background + 2px top accent. Clicking activates; closing selects neighbor. Right side keeps `+` (open file) and more menu.
+- Agent: single non-closable `Agent` workspace tab. Fleet/Orchestrate: single non-closable `Orchestrate` workspace tab.
+- Mode switching lives exclusively in the left sidebar (`Agents` / `Fleet` / `Code`).
 
 ### Code mode
 
@@ -207,7 +206,8 @@ AppMode = Code | Agent | Orchestrate
 LayoutSettings = leftWidth, rightWidth, projectsHeight, composerHeight,
                  replyHeight, consoleHeight
 App state also has:
-  consoleOpen, search, selectedDemoFile, terminal output, reply seed, active detail tab
+  consoleOpen, search, openTabs (demo/real), activeTabId, brightness, terminal output,
+  reply seed, active detail tab
 Legacy egui:
   LayoutState = left_width, ...; CodeIdeApp with console_open, ai_input, ...
 ```
@@ -216,7 +216,7 @@ Legacy egui:
 - `Ctrl+J` toggles Console.
 - F5/F7 opens Console and starts real terminal command.
 - All existing edit/open/save/close/zoom shortcuts continue to work.
-- All mode tabs, nav items, file tree rows, Composer/Reply inputs, and resize handles must be real interactions (Tauri: React/CodeMirror; legacy: egui).
+- All sidebar mode rows, Code file tabs (open/activate/close), file tree rows, brightness controls, Composer/Reply inputs, and resize handles must be real interactions (Tauri: React/CodeMirror; legacy: egui).
 
 ## Implementation procedure
 
@@ -265,7 +265,8 @@ Legacy egui fallback still supports `LUMINA_MODE`, `LUMINA_CAPTURE`, and `LUMINA
 
 - [ ] Reference and actual images inspected.
 - [ ] Flat three-column Orca-style shell implemented, no old LUMINA floating glass.
-- [ ] `Code | Agent | Orchestrate` mode tabs and sidebar nav switch all three regions.
+- [ ] Sidebar footer gear opens Settings; sun opens Brightness settings persisted via Rust core.
+- [ ] Left sidebar `Agents` / `Fleet` / `Code` switches all three regions; Code file tabs open/activate/close; Agent/Fleet show a single workspace tab.
 - [ ] Code mode reuses the real code editor and remains editable.
 - [ ] Agent stream renders bold/inline-code markers correctly without literal `**`/backticks.
 - [ ] Orchestrate plan/workers/changes render correctly; worker stats are per-worker.

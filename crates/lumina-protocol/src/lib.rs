@@ -127,12 +127,14 @@ impl Default for LayoutSettings {
 #[ts(export, export_to = "../../../apps/desktop/src/core/generated/")]
 pub struct AppSettings {
     pub layout: LayoutSettings,
+    pub brightness: f32,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             layout: LayoutSettings::default(),
+            brightness: 1.0,
         }
     }
 }

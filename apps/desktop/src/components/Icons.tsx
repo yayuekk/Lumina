@@ -286,9 +286,26 @@ export function SlidersIcon(props: IconProps) {
 
 export function GearIcon(props: IconProps) {
   return (
+    <Svg {...props} strokeWidth="1.2">
+      <path d="M6.8 1.8h2.4l.35 1.5c.38.16.73.37 1.05.62l1.45-.47 1.7 1.7-.47 1.45c.25.32.46.67.62 1.05l1.5.35v2.4l-1.5.35c-.16.38-.37.73-.62 1.05l.47 1.45-1.7 1.7-1.45-.47c-.32.25-.67.46-1.05.62l-.35 1.5H6.8l-.35-1.5a6.4 6.4 0 0 1-1.05-.62l-1.45.47-1.7-1.7.47-1.45a6.4 6.4 0 0 1-.62-1.05l-1.5-.35V7.2l1.5-.35c.16-.38.37-.73.62-1.05l-.47-1.45 1.7-1.7 1.45.47c.32-.25.67-.46 1.05-.62l.35-1.5Z" />
+      <circle cx="8" cy="8" r="2.15" />
+    </Svg>
+  );
+}
+
+export function SunIcon(props: IconProps) {
+  return (
     <Svg {...props}>
-      <circle cx="8" cy="8" r="2" />
-      <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
+      <circle cx="8" cy="8" r="2.5" />
+      <path d="M8 1.7v1.2M8 13.1v1.2M1.7 8h1.2M13.1 8h1.2M3.55 3.55l.85.85M11.6 11.6l.85.85M12.45 3.55l-.85.85M4.4 11.6l-.85.85" />
+    </Svg>
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6" />
     </Svg>
   );
 }

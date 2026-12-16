@@ -14,12 +14,13 @@ This repository is **LUMINA / Code-IDE**, a LUMINA Agent IDE with a **Tauri 2 + 
 
 ## LUMINA UI constraints
 
-- Keep the flat three-column Orca-style shell: Left Sidebar (navigation + Files/Agents/Fleet + Projects + footer) + Center Workspace (mode Tab Bar + active mode content + AI Composer + footer) + Right Detail (tabs + context content + Reply).
-- Modes are `Code | Agent | Orchestrate`; switching must update the sidebar, center, detail, and footer content.
-- **Reuse the real code editor** in Code mode (`apps/desktop/src/components/CodeCanvas.tsx` + `CodeEditor.tsx`, CodeMirror 6); do not replace editing with static text.
+- Keep the flat three-column Orca-style shell: Left Sidebar is the primary mode switcher (`Agents`, `Fleet`, `Code`; no `Tasks` or `Automations`) + current-mode section + Projects + footer; Center Workspace has a VS Code-style open-file tab strip with close actions in Code mode, a single `Agent`/`Orchestrate` workspace tab in the other modes, active mode content + AI Composer + footer; Right Detail has tabs + context content + Reply.
+- Modes are `Code | Agent | Orchestrate`; left sidebar labels map `Code` → Code, `Agents` → Agent, `Fleet` → Orchestrate, and switching updates the sidebar, center, detail, and footer content.
+- **Reuse the real code editor** in Code mode (`apps/desktop/src/components/CodeCanvas.tsx` + `CodeEditor.tsx`, CodeMirror 6) with multi-file open tabs, dirty state, activation, and close actions; do not replace editing with static text.
 - **Every main module edge is resizable**: left Sidebar width, right Detail width, Projects height, Composer height, Reply height, and Code Console height. Tauri uses `useResizableLayout` + CSS variables + `ResizeHandle`; no hardcoded panel sizes in render components.
 - Hover/drag must show resize cursor and accent highlight.
-- No VS Code-style permanent activity bar, Explorer-only sidebar, permanent Debug/Git sidebar, tab strip, bottom terminal stack, or blue status bar. Do not revert to the old violet floating-glass shell.
+- No VS Code-style permanent activity bar, Explorer-only sidebar, permanent Debug/Git sidebar, bottom terminal stack, or blue status bar. Do not revert to the old violet floating-glass shell. Do not reintroduce center mode tabs; Code mode's top bar is for open file tabs, while Agent/Fleet show a single workspace tab.
+- Sidebar footer uses a gear for Settings and a sun for Brightness settings; brightness persists via Rust core `AppSettings.brightness`.
 - Use the Orca charcoal + orange token system in `apps/desktop/src/styles/tokens.css`; keep `src/theme.rs` in sync for the legacy egui fallback.
 - **File-type icons are borderless**: `TS`, `TSX`, `{}`, `M↓`, etc. are bare colored monospace glyphs with no box, background, or outline. Folder icons and brand/workspace tiles are exempt.
 - Plugin-contributed views/status items/settings use host-rendered components and LUMINA tokens; do not allow raw egui/CSS/DOM injection as the default extension UI model.

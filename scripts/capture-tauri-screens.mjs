@@ -47,8 +47,16 @@ async function evaluate(expression) {
   if (res.exceptionDetails) throw new Error(res.exceptionDetails.text || "evaluate failed");
   return res.result.value;
 }
+async function waitFor(expression, timeout = 5000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await evaluate(`Boolean(${expression})`)) return;
+    await sleep(80);
+  }
+  throw new Error(`Timed out waiting for: ${expression}`);
+}
 async function clickMode(label) {
-  await evaluate(`(() => { const el = [...document.querySelectorAll('.mode-tab')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); if (!el) return false; el.click(); return true; })()`);
+  await evaluate(`(() => { const el = [...document.querySelectorAll('.nav-row')].find((b) => b.querySelector('span')?.textContent?.trim() === ${JSON.stringify(label)}); if (!el) return false; el.click(); return true; })()`);
   await sleep(220);
 }
 async function capture(name) {
@@ -59,19 +67,37 @@ async function capture(name) {
 try {
   await send("Page.enable");
   await send("Runtime.enable");
-  await sleep(500);
+  await send("Page.reload");
+  await waitFor("document.querySelector('.app-shell')");
+  await waitFor("document.querySelector('.editor-tab')");
+  await sleep(350);
   const viewport = await evaluate("({w:window.innerWidth,h:window.innerHeight,dpr:window.devicePixelRatio})");
   console.log("viewport", JSON.stringify(viewport));
 
+  await evaluate("document.querySelector('.brightness-control button')?.click(); true");
+  await sleep(80);
+  await evaluate(`(() => {
+    const standard = [...document.querySelectorAll('.brightness-presets button')].find((button) => button.textContent.trim() === 'Standard');
+    standard?.click();
+    document.querySelector('.brightness-control button')?.click();
+    return true;
+  })()`);
+  await sleep(120);
+
   await clickMode("Code");
-  await evaluate(`(() => { const row = [...document.querySelectorAll('.tree-row')].find((r) => r.textContent.includes('auth.controller.ts')); row?.click(); return true; })()`);
+  await evaluate(`(() => {
+    const rows = [...document.querySelectorAll('.tree-row')];
+    rows.find((r) => r.textContent.includes('session.ts'))?.click();
+    rows.find((r) => r.textContent.includes('auth.controller.ts'))?.click();
+    return true;
+  })()`);
   await sleep(250);
   await capture("lumina-tauri-code.png");
 
-  await clickMode("Agent");
+  await clickMode("Agents");
   await capture("lumina-tauri-agent.png");
 
-  await clickMode("Orchestrate");
+  await clickMode("Fleet");
   await capture("lumina-tauri-orchestrate.png");
 
   console.log("captured 3 Tauri screenshots");

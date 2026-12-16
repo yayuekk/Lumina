@@ -296,7 +296,11 @@ impl Core {
                 "TerminalRun must be dispatched through the host event bridge",
             )),
             CoreRequest::SettingsGet => Ok(CoreResponse::Settings(self.settings())),
-            CoreRequest::SettingsSet { settings } => {
+            CoreRequest::SettingsSet { mut settings } => {
+                if !settings.brightness.is_finite() {
+                    settings.brightness = 1.0;
+                }
+                settings.brightness = settings.brightness.clamp(0.8, 1.2);
                 let mut state = self.lock_state()?;
                 state.settings = settings.clone();
                 save_settings(&self.settings_path, &settings)?;

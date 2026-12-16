@@ -50,10 +50,10 @@ Never recompute arbitrary fixed sizes inside region components. Tauri consumes t
 
 ### Navigation
 
-- Inner horizontal padding 8px; 5 rows each 32px with 2px gaps.
-- Items in order: `Tasks`, `Automations`, `Agents` (count 6), `Fleet` (count 3), `Files`.
+- Inner horizontal padding 8px; 3 rows each 32px with 2px gaps.
+- Items in order: `Agents` (count 6), `Fleet` (count 3), `Code`; no `Tasks` or `Automations`.
 - Active row uses `BG_SELECTED`; hover uses `BG_HOVER`.
-- Clicking `Agents` switches to Agent mode, `Fleet` to Orchestrate, `Files` to Code.
+- Clicking `Agents` switches to Agent mode, `Fleet` to Orchestrate, `Code` to Code mode.
 
 ### Mode sections
 
@@ -88,22 +88,17 @@ Never recompute arbitrary fixed sizes inside region components. Tauri consumes t
 ### Footer
 
 - Height 48px; 1px top border.
-- Left: gear and help icons.
+- Left: gear Settings button and sun Brightness settings popover (slider 80–120%, Dim/Standard/Bright presets, persisted through Rust core `AppSettings.brightness`).
 - Right: sound bars + context label (`Folder · main`, `Scout · Folder`, `Fleet · 3 worktrees`), separated — no overlap between bars and text.
 
 ## Center Workspace
 
-### Mode Tab Bar
+### Workspace Tab Bar
 
-- Height 44px; background `#181818`; 1px bottom border.
-- Mode tabs: `Code` (84px), `Agent` (84px), `Orchestrate` (106px).
-- Active tab: `#202020` background + 2px bottom underline (`TEXT`).
-- Context tabs after mode tabs:
-  - Code: `TS auth.controller.ts`
-  - Agent: Scout avatar + `Scout`; `#eng · checkout on Safari?`
-  - Orchestrate: `Fleet plan`; `TS session.ts`
-- Context tabs are skipped when width is insufficient.
-- `+` action opens file; right side has orange dot + more icon.
+- Height 44px; background `#181818`; 1px bottom border; no center mode-switching tabs.
+- Code: VS Code-style open file tabs; each has borderless file glyph, name, dirty dot, and close `×`; active tab uses `#202020` background + 2px top accent. Clicking activates; closing selects the neighbor. Right side keeps `+` (open file) and more menu.
+- Agent: single non-closable `Agent` tab. Fleet/Orchestrate: single non-closable `Orchestrate` tab.
+- Mode switching lives exclusively in the left sidebar (`Agents` / `Fleet` / `Code`).
 
 ### Code Mode
 
@@ -260,21 +255,28 @@ LayoutState:
   reply_height: f32 = 88
   console_height: f32 = 190
 
-CodeIdeApp:
+Tauri App:
   mode: AppMode
-  layout: LayoutState
+  layout: LayoutSettings
+  open_tabs: Vec<OpenTab>        # demo / real files
+  active_tab_id: Option<String>
+  brightness: f32                # 0.8–1.2, persisted by Rust core
   console_open: bool
   ai_input: String
   reply_input: String
   project_search: String
+
+Legacy egui CodeIdeApp also keeps:
   selected_demo_file: String
   demo_docs: BTreeMap<String, DemoDoc>
 ```
 
 ## Interaction invariants
 
-- Switching modes updates mode tab bar, sidebar section, center workspace, detail content, and footer.
-- Clicking `Agents` / `Fleet` / `Files` nav switches modes.
+- Switching modes updates the sidebar mode row, center workspace tab/content, detail content, and footer; there is no center mode-tab strip.
+- Clicking `Agents` / `Fleet` / `Code` nav switches modes.
+- In Code mode, file tree clicks open/tab files; clicking a tab activates it; clicking `×` closes it and activates its neighbor.
+- Sidebar footer gear opens Settings; sun opens Brightness settings and persists `AppSettings.brightness`.
 - Switching mode must not lose the layout resize state.
 - Composer and Reply text inputs remain focusable/editable.
 - File tree clicks select/open files; `show_console_stage` command input remains functional.

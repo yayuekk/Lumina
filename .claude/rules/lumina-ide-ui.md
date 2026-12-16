@@ -29,7 +29,7 @@
 
 - 使用全幅、贴边、1px 分隔线的三列布局：**Left Sidebar / Center Workspace / Right Detail**。
 - 不使用旧的 LUMINA 悬浮玻璃卡片、紫色主题或大圆角外框。
-- 不使用 VS Code 式永久 Activity Bar、Explorer-only 侧栏、全高 Git/Debug 侧栏、传统多标签条或底部终端堆叠。
+- 不使用 VS Code 式永久 Activity Bar、Explorer-only 侧栏、全高 Git/Debug 侧栏或底部终端堆叠。Code 模式顶部使用 VS Code 风格“已打开文件”标签条（可切换、可关闭）；Agent/Fleet 顶部只显示单个不可关闭的 `Agent`/`Orchestrate` 工作区标签。
 
 ### 2.2 Left Sidebar
 
@@ -37,22 +37,22 @@
 
 - 窗口头：三个交通灯点、`Lumina` 品牌、右侧 panel toggle 图标。
 - Search 输入框：支持过滤，保持深色输入框样式（Tauri 使用 App 状态；legacy egui 使用 `project_search`）。
-- 导航项：`Tasks`、`Automations`、`Agents`、`Fleet`、`Files`。
+- 导航项即模式切换：`Agents`、`Fleet`、`Code`（不再显示 `Tasks`、`Automations`）。
 - 当前模式对应的主区域：
   - `Code`：Files 文件树（demo 模式展示 18 行；真实模式读取实际目录并可展开/打开）。
   - `Agent`：Agents/Bot 列表、状态、子任务、时间。
   - `Orchestrate`：Fleet（Lumina Lead、W1/W2/W3、Add worker、Linked files）。
 - 底部 `Projects` 区域：可展开、可拖动高度，默认只显示标题行。
-- 最底部 footer：设置/帮助图标、声音条、当前上下文文本。
+- 最底部 footer：齿轮（Settings）图标、太阳（Brightness settings）图标、声音条、当前上下文文本；Brightness 通过 Rust core `AppSettings.brightness` 持久化（0.8–1.2）。
 
 ### 2.3 Center Workspace
 
-顶部必须保留模式切换 Tab Bar：
+顶部 Tab Bar 不再放模式切换按钮（模式由 Left Sidebar 切换）：
 
-- `Code | Agent | Orchestrate` 三个模式 Tab，当前模式高亮并显示底部强调线。
-- 右侧显示当前模式上下文 Tab（例如文件、Scout、Fleet plan），支持在空间不足时截断。
-- `+` 按钮、状态橙点、更多菜单图标。
-- 切换模式必须真实改变中央内容、左侧主区域和右侧 Detail 内容。
+- Code 模式：只显示当前打开的代码文件标签（VS Code 风格），每个脚本一个标签，支持切换和 `×` 关闭；不显示模式切换项或上下文 Tab。标签区右侧保留 `+`（打开文件）与更多菜单。
+- Agent 模式：只显示一个不可关闭的 `Agent` 工作区标签。
+- Fleet 模式：只显示一个不可关闭的 `Orchestrate` 工作区标签。
+- 切换模式必须真实改变中央内容、左侧主区域和右侧 Detail 内容；关闭当前 Code 标签后自动激活相邻标签。
 
 各模式内容：
 
@@ -129,13 +129,14 @@
 ## 4. 明确禁止的布局（MUST NOT）
 
 - 禁止回退到旧 LUMINA 紫色玻璃悬浮面板布局。
-- 禁止恢复永久 Activity Bar、独立 Debug/Git 侧栏、传统顶部多标签条或底部 Terminal 堆叠。
+- 禁止恢复永久 Activity Bar、独立 Debug/Git 侧栏、中心模式切换 Tab 条或底部 Terminal 堆叠；Code 模式的文件标签条是唯一例外，且不得出现模式切换按钮。
 - 禁止把 Debug/Git/Tests/Console 做成新的永久侧栏；Console 只作为 Code 模式可折叠抽屉。
 - 禁止文件类型图标加边框、圆角底块或描边；`TS`、`TSX`、`{}`、`M↓` 只显示彩色等宽字形。
 - 禁止新增未经 `apps/desktop/src/styles/tokens.css`（legacy 同步 `src/theme.rs`）定义的硬编码主题色或默认亮蓝色控件。
 - 禁止在界面中使用营销大标题、emoji 图标墙、夸张渐变或高饱和霓虹。
 - 禁止在 Activity/Plan/Worker 文本中出现字面量 `**` 或反引号；富文本标记必须由渲染器解析。
 - 禁止让模块尺寸固定不可拖动；Handle 不能只在截图里存在，必须真正更新布局状态。
+- 禁止把 Code 模式文件标签做成不可关闭的静态文本；打开、切换、关闭都必须使用真实状态。
 
 ## 5. 色彩与材质
 
@@ -189,7 +190,11 @@ AppMode     = Code | Agent | Orchestrate
 LayoutState = left_width, right_width, projects_height,
               composer_height, reply_height, console_height
 
-CodeIdeApp 另有：
+Tauri App 另有：
+  open_tabs: Vec<OpenTab>        # Code 模式的 demo / real 文件标签
+  active_tab_id: Option<String>
+  brightness: f32                # 0.8–1.2，经 Rust core AppSettings 持久化
+Legacy egui 另有：
   console_open: bool
   ai_input: String
   reply_input: String
@@ -199,12 +204,14 @@ CodeIdeApp 另有：
 
 交互不变量：
 
-- 顶部三个模式 Tab 可点击并切换 `AppMode`。
-- 左侧 `Agents` / `Fleet` / `Files` 导航也可切换模式。
+- 左侧 `Agents` / `Fleet` / `Code` 是唯一模式切换入口；映射为 Agent / Orchestrate / Code。
+- Code 模式顶部显示打开的脚本标签：点击标签激活，点击 `×` 关闭，关闭当前标签后自动激活相邻标签。
+- Agent/Fleet 模式顶部只显示不可关闭的 `Agent` / `Orchestrate` 标签。
+- 左下角 footer：齿轮打开 Settings，太阳打开 Brightness 设置。
 - `Ctrl+1` / `Ctrl+2` / `Ctrl+3` 切换 Code / Agent / Orchestrate。
 - `Ctrl+J` 切换 Code Console；F5/F7 会打开 Console 并执行命令。
 - 拖动已定义模块 Handle 时必须实时更新布局：Tauri 使用 CSS variables + `LayoutSettings`；legacy egui 使用 `LayoutState`。不依赖固定像素。
-- 搜索框、Composer、Reply 输入、文件树、模式 Tab、Handle 都使用真实交互（Tauri: React/CodeMirror；legacy: egui）。
+- 搜索框、Composer、Reply 输入、文件树、文件标签、亮度设置、Handle 都使用真实交互（Tauri: React/CodeMirror；legacy: egui）。
 - 截图验证 Hook（当前 Tauri 实现）：
   - `LUMINA_MODE=code|agent|orchestrate` 选择初始模式
   - `LUMINA_CAPTURE=1` 偏移窗口
@@ -218,11 +225,12 @@ CodeIdeApp 另有：
 - 运行 `node scripts/verify-ui.mjs` 验证浏览器预览交互；启动 Tauri 后运行 `node scripts/verify-tauri.mjs` 验证真实 Core/文件/保存/终端/设置链路。
 - 通过 `node scripts/capture-tauri-screens.mjs` 捕获三模式 `design/lumina/lumina-tauri-*.png`，并与 `design/lumina/lumina-*-mode.png`、`lumina-rust-*.png` 逐项比对：
   - 三列平面深色结构正确
-  - Center 顶部模式 Tab 与上下文 Tab 正确
+  - Center 顶部 Code 文件标签（可切换/关闭）与 Agent/Fleet 单标签正确；无中心模式切换 Tab
   - Code 模式真实编辑器可编辑
   - Agent/Orchestrate 内容无字面量富文本标记
   - Detail 时间/按钮/文本不超出边界
   - 左栏 18 行文件树完整可见
+  - 左下角齿轮 Settings 与太阳 Brightness 可交互，亮度通过设置持久化
 - 验证六个可拖动边界：hover 光标、拖动更新、上下限 clamp、窄窗口不重叠。
 - 更新设计参考、实际截图（`lumina-tauri-*`）、本规则、Skill、`component-spec.md`、`AGENTS.md`、`CLAUDE.md`，并同步 `.agents/` 与 `.claude/` 镜像后比对哈希。
 

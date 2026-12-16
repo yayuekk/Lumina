@@ -22,6 +22,12 @@ export interface CodeCanvasHandle {
   saveAs: () => Promise<void>;
   focus: () => void;
   requestMeasure: () => void;
+  getSnapshot: () => {
+    content: string;
+    dirty: boolean;
+    cursorLine: number;
+    cursorCol: number;
+  };
 }
 
 interface CodeCanvasProps {
@@ -47,6 +53,7 @@ interface CodeCanvasProps {
   onOpenFolderDialog: () => void;
   onPersistDemo: (snapshot: DemoDocSnapshot) => void;
   onDocumentSaved: (result: SaveDocumentResult) => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onToast: (message: string) => void;
   onStartResize: (kind: ResizeKind, event: PointerEvent) => void;
 }
@@ -92,6 +99,7 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
     onOpenFolderDialog,
     onPersistDemo,
     onDocumentSaved,
+    onDirtyChange,
     onToast,
     onStartResize,
   },
@@ -118,6 +126,7 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
   const docIdRef = useRef(docId);
   const persistRef = useRef(onPersistDemo);
   const savedRef = useRef(onDocumentSaved);
+  const dirtyChangeRef = useRef(onDirtyChange);
   const toastRef = useRef(onToast);
   isDemoRef.current = isDemo;
   fileNameRef.current = fileName;
@@ -125,11 +134,13 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
   docIdRef.current = docId;
   persistRef.current = onPersistDemo;
   savedRef.current = onDocumentSaved;
+  dirtyChangeRef.current = onDirtyChange;
   toastRef.current = onToast;
 
   const markDirty = useCallback((value: boolean) => {
     dirtyRef.current = value;
     setDirty((prev) => (prev === value ? prev : value));
+    dirtyChangeRef.current?.(value);
   }, []);
 
   const notifyIdle = useCallback(() => {
@@ -293,6 +304,12 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
       saveAs: saveAsInternal,
       focus: () => editorRef.current?.focus(),
       requestMeasure: () => editorRef.current?.requestMeasure(),
+      getSnapshot: () => ({
+        content: latestContentRef.current,
+        dirty: dirtyRef.current,
+        cursorLine: cursorRef.current.line,
+        cursorCol: cursorRef.current.col,
+      }),
     }),
     [flush, saveAsInternal, saveInternal],
   );

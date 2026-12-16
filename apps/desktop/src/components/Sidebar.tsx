@@ -1,4 +1,13 @@
-import { memo, useEffect, useMemo, useState, type JSX, type MouseEvent, type PointerEvent } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { coreRequest, windowControl } from "../core/client";
 import type { FileNode, WorkspaceSnapshot } from "../core/types";
 import { AGENT_BOTS } from "../data/agent";
@@ -7,17 +16,14 @@ import { ORCHESTRATE_WORKERS } from "../data/orchestrate";
 import type { AppMode, FileKind } from "../types";
 import type { ResizeKind } from "../hooks/useResizableLayout";
 import {
-  BoltIcon,
   BotAvatar,
   BotIcon,
   ChevronIcon,
+  CodeIcon,
   FileGlyph,
   FilterIcon,
-  FolderIcon,
   FolderTreeIcon,
   GearIcon,
-  HelpIcon,
-  ListIcon,
   MoreIcon,
   NodesIcon,
   PanelIcon,
@@ -25,6 +31,7 @@ import {
   SearchIcon,
   SlidersIcon,
   SoundBarsIcon,
+  SunIcon,
 } from "./Icons";
 import { ResizeHandle } from "./ResizeHandle";
 
@@ -35,43 +42,47 @@ interface SidebarProps {
   onSearchChange: (value: string) => void;
   demoMode: boolean;
   workspace: WorkspaceSnapshot | null;
-  selectedDemoFile: string;
+  selectedDemoFile: string | null;
   selectedRealPath: string | null;
   onSelectDemoFile: (name: string) => void;
   onSelectRealFile: (path: string) => void;
   onOpenFileDialog: () => void;
   onOpenFolderDialog: () => void;
   onToast: (message: string) => void;
-  onStartResize: (kind: ResizeKind, event: PointerEvent) => void;
+  onStartResize: (kind: ResizeKind, event: ReactPointerEvent) => void;
   projectsExpanded: boolean;
   onToggleProjects: () => void;
+  brightness: number;
+  onBrightnessChange: (value: number) => void;
 }
 
 const NAV_ITEMS: Array<{
   label: string;
-  icon: "list" | "bolt" | "bot" | "nodes" | "folder";
-  target?: AppMode;
+  icon: "bot" | "nodes" | "code";
+  target: AppMode;
   count?: string;
 }> = [
-  { label: "Tasks", icon: "list" },
-  { label: "Automations", icon: "bolt" },
   { label: "Agents", icon: "bot", target: "agent", count: "6" },
   { label: "Fleet", icon: "nodes", target: "orchestrate", count: "3" },
-  { label: "Files", icon: "folder", target: "code" },
+  { label: "Code", icon: "code", target: "code" },
 ];
+
+const BRIGHTNESS_PRESETS = [
+  { label: "Dim", value: 0.9 },
+  { label: "Standard", value: 1 },
+  { label: "Bright", value: 1.1 },
+] as const;
 
 function NavIcon({ kind }: { kind: string }) {
   switch (kind) {
-    case "bolt":
-      return <BoltIcon size={14} />;
     case "bot":
       return <BotIcon size={14} />;
     case "nodes":
       return <NodesIcon size={14} />;
-    case "folder":
-      return <FolderIcon size={14} />;
+    case "code":
+      return <CodeIcon size={14} />;
     default:
-      return <ListIcon size={14} />;
+      return <CodeIcon size={14} />;
   }
 }
 
@@ -90,7 +101,7 @@ function DemoTrees({
   onSelectFile,
 }: {
   search: string;
-  selectedFile: string;
+  selectedFile: string | null;
   onSelectFile: (name: string) => void;
 }) {
   const [openFolders, setOpenFolders] = useState<Set<number>>(() => new Set(DEMO_FOLDER_OPEN_IDS));
@@ -435,7 +446,25 @@ export const Sidebar = memo(function Sidebar({
   onStartResize,
   projectsExpanded,
   onToggleProjects,
+  brightness,
+  onBrightnessChange,
 }: SidebarProps) {
+  const [brightnessOpen, setBrightnessOpen] = useState(false);
+  const brightnessControlRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!brightnessOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!brightnessControlRef.current?.contains(event.target as Node)) setBrightnessOpen(false);
+    };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [brightnessOpen]);
+
+  useEffect(() => {
+    setBrightnessOpen(false);
+  }, [mode]);
+
   const workspaceLabel = demoMode
     ? "Aurora / main"
     : workspace
@@ -453,7 +482,7 @@ export const Sidebar = memo(function Sidebar({
         ? "Scout · Folder"
         : "Fleet · 3 worktrees";
 
-  const startWindowDrag = (event: MouseEvent) => {
+  const startWindowDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button")) return;
     void windowControl("drag");
   };
@@ -508,10 +537,8 @@ export const Sidebar = memo(function Sidebar({
               key={item.label}
               type="button"
               className={`nav-row ${active ? "is-active" : ""}`}
-              onClick={() => {
-                if (item.target) onModeChange(item.target);
-              }}
-              title={item.target ? undefined : "Available from the task flow in this preview"}
+              aria-current={active ? "page" : undefined}
+              onClick={() => onModeChange(item.target)}
             >
               <NavIcon kind={item.icon} />
               <span>{item.label}</span>
@@ -628,12 +655,58 @@ export const Sidebar = memo(function Sidebar({
 
       <footer className="side-footer">
         <div className="side-footer-left">
-          <button type="button" className="icon-button" aria-label="Settings" onClick={() => onToast("Settings are stored by the Rust core")}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Settings"
+            title="Settings"
+            onClick={() => onToast("Settings are stored by the Rust core")}
+          >
             <GearIcon size={14} />
           </button>
-          <button type="button" className="icon-button" aria-label="Help" onClick={() => onToast("LUMINA Agent IDE · Ctrl+1/2/3 switches modes")}>
-            <HelpIcon size={14} />
-          </button>
+          <div className="brightness-control" ref={brightnessControlRef}>
+            <button
+              type="button"
+              className={`icon-button ${brightnessOpen ? "is-active" : ""}`}
+              aria-label="Brightness settings"
+              title="Brightness settings"
+              aria-haspopup="menu"
+              aria-expanded={brightnessOpen}
+              onClick={() => setBrightnessOpen((open) => !open)}
+            >
+              <SunIcon size={14} />
+            </button>
+            {brightnessOpen && (
+              <div className="brightness-menu" role="menu" aria-label="Brightness settings">
+                <div className="brightness-menu-head">
+                  <span>Brightness</span>
+                  <strong>{Math.round(brightness * 100)}%</strong>
+                </div>
+                <input
+                  className="brightness-slider"
+                  type="range"
+                  min="80"
+                  max="120"
+                  step="1"
+                  value={Math.round(brightness * 100)}
+                  aria-label="Brightness"
+                  onChange={(event) => onBrightnessChange(Number(event.target.value) / 100)}
+                />
+                <div className="brightness-presets">
+                  {BRIGHTNESS_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={Math.abs(brightness - preset.value) < 0.021 ? "is-active" : ""}
+                      onClick={() => onBrightnessChange(preset.value)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <div className="side-footer-right">
           <SoundBarsIcon size={13} />

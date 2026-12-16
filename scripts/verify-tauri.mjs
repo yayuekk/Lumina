@@ -121,10 +121,27 @@ try {
   await waitFor("document.querySelector('.filebar-name')?.textContent?.trim() === 'hello.ts'");
   const opened = await evaluate(`(() => ({
     file: document.querySelector('.filebar-name')?.textContent?.trim(),
+    tab: document.querySelector('.editor-tab.is-active .editor-tab-name')?.textContent?.trim(),
     path: document.querySelector('.filebar-path')?.textContent?.trim(),
     content: document.querySelector('.cm-content')?.textContent || ''
   }))()`);
-  check("real file opens through Rust core", opened.file === "hello.ts" && opened.content.includes("export async function greet"), JSON.stringify({ file: opened.file, path: opened.path }));
+  check("real file opens through Rust core", opened.file === "hello.ts" && opened.tab === "hello.ts" && opened.content.includes("export async function greet"), JSON.stringify({ file: opened.file, tab: opened.tab, path: opened.path }));
+
+  await clickByText(".tree-row", "notes.md");
+  await waitFor("document.querySelector('.editor-tab.is-active .editor-tab-name')?.textContent?.trim() === 'notes.md'");
+  const twoTabs = await evaluate("[...document.querySelectorAll('.editor-tab .editor-tab-name')].map((tab) => tab.textContent.trim())");
+  check("opening a second real file adds a tab", twoTabs.length === 2 && twoTabs.includes("hello.ts") && twoTabs.includes("notes.md"), JSON.stringify(twoTabs));
+  await evaluate(`(() => {
+    const tab = [...document.querySelectorAll('.editor-tab')].find((node) => node.textContent.includes('notes.md'));
+    tab?.querySelector('.editor-tab-close')?.click();
+    return true;
+  })()`);
+  await waitFor("document.querySelectorAll('.editor-tab').length === 1");
+  const afterClose = await evaluate(`(() => ({
+    tabs: [...document.querySelectorAll('.editor-tab .editor-tab-name')].map((tab) => tab.textContent.trim()),
+    active: document.querySelector('.editor-tab.is-active .editor-tab-name')?.textContent?.trim()
+  }))()`);
+  check("closing a real tab returns to the previous file", afterClose.tabs.length === 1 && afterClose.tabs[0] === "hello.ts" && afterClose.active === "hello.ts", JSON.stringify(afterClose));
 
   await evaluate("document.querySelector('.cm-content').focus(); true");
   await send("Input.insertText", { text: "\n// tauri integration check" });
@@ -142,15 +159,36 @@ try {
   const savedUi = await evaluate("document.querySelector('.filebar-edited')?.textContent?.trim() || ''");
   check("saved tab clears dirty label", savedUi === "", savedUi);
 
-  await clickByText(".mode-tab", "Agent");
+  await clickByText(".nav-row", "Agents");
   await waitFor("document.querySelector('.agent-pane.is-active')");
-  await clickByText(".mode-tab", "Code");
+  const agentTab = await evaluate("document.querySelector('.workspace-mode-tab')?.textContent?.trim()");
+  check("Agents nav opens the Agent workspace tab", agentTab === "Agent", agentTab || "");
+  await clickByText(".nav-row", "Fleet");
+  await waitFor("document.querySelector('.orchestrate-pane.is-active')");
+  const fleetTab = await evaluate("document.querySelector('.workspace-mode-tab')?.textContent?.trim()");
+  check("Fleet nav opens the Orchestrate workspace tab", fleetTab === "Orchestrate", fleetTab || "");
+  await clickByText(".nav-row", "Code");
   await waitFor("document.querySelector('.code-pane.is-active')");
   const afterModeRoundTrip = await evaluate(`(() => ({
     file: document.querySelector('.filebar-name')?.textContent?.trim(),
     content: document.querySelector('.cm-content')?.textContent || ''
   }))()`);
   check("editor survives mode switch without reloading", afterModeRoundTrip.file === "hello.ts" && afterModeRoundTrip.content.includes("tauri integration check"), afterModeRoundTrip.file || "");
+
+  await evaluate("document.querySelector('.brightness-control button')?.click(); true");
+  await waitFor("document.querySelector('.brightness-menu')");
+  const brightnessChanged = await evaluate(`(() => {
+    const input = document.querySelector('.brightness-slider');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '110');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await sleep(250);
+  const brightnessSettings = await evaluate("window.__TAURI_INTERNALS__.invoke('core_request', { request: { method: 'settingsGet' } })");
+  check("brightness setting persists through Rust core", brightnessChanged && Math.abs((brightnessSettings?.data?.brightness ?? 0) - 1.1) < 0.001, JSON.stringify({ brightness: brightnessSettings?.data?.brightness }));
+  await evaluate("document.querySelector('.brightness-control button')?.click(); true");
 
   await clickByText(".console-toggle", "Console");
   await waitFor("document.querySelector('.console-drawer')");

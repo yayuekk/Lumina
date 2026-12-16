@@ -25,12 +25,14 @@ Visual and implementation sources in order:
 
 Hard constraints:
 
-- Keep the flat three-column Orca-style shell: Left Sidebar with navigation + mode section (Files/Agents/Fleet) + Projects + footer; Center Workspace with mode Tab Bar + active mode content + AI Composer + Center Footer; Right Detail with tabs + context content + Reply.
-- Modes are `Code | Agent | Orchestrate`. Switching must update the center workspace, sidebar section, right detail, and footer.
-- **Reuse the real code editor** in Code mode (`apps/desktop/src/components/CodeCanvas.tsx` + `CodeEditor.tsx`, CodeMirror 6). Do not replace editing with static text. Legacy egui uses `show_code_editor` / `show_demo_editor` / `show_real_editor`.
+- Keep the flat three-column Orca-style shell: Left Sidebar is the primary mode switcher (`Agents`, `Fleet`, `Code`; no `Tasks` or `Automations`) + current-mode section + Projects + footer; Center Workspace has an open-file tab strip in Code mode, a single `Agent`/`Orchestrate` workspace tab in the other modes, active mode content + AI Composer + Center Footer; Right Detail with tabs + context content + Reply.
+- Modes are `Code | Agent | Orchestrate`, mapped from the left sidebar as `Code` → Code, `Agents` → Agent, `Fleet` → Orchestrate. Switching must update the center workspace, sidebar section, right detail, and footer.
+- **Reuse the real code editor** in Code mode (`apps/desktop/src/components/CodeCanvas.tsx` + `CodeEditor.tsx`, CodeMirror 6) with multi-file open tabs, dirty state, activation, and close actions. Do not replace editing with static text. Legacy egui uses `show_code_editor` / `show_demo_editor` / `show_real_editor`.
 - **Every main module edge is resizable by mouse drag**: left Sidebar width, right Detail width, Projects height, Composer height, Reply height, and Code Console height. Tauri uses `useResizableLayout` + CSS variables + `ResizeHandle`; legacy egui uses `LayoutState` + `OrcaLayout::compute`. Never hardcode fixed panel sizes in render components.
 - Hover or drag on a handle must set the matching resize cursor and show an accent highlight line.
-- Do **not** revert to the old LUMINA floating-glass violet shell or a VS Code-style layout: no permanent activity bar, no full-height Explorer-only sidebar, no permanent Debug/Git sidebar, no traditional tab strip + bottom terminal stack.
+- Do **not** revert to the old LUMINA floating-glass violet shell or a full VS Code-style layout: no permanent activity bar, no full-height Explorer-only sidebar, no permanent Debug/Git sidebar, no bottom terminal stack, and no center mode-tab strip (mode switching lives in the left sidebar). Code mode's VS Code-style open-file tabs are the intended center top bar.
+- Sidebar footer uses a gear for Settings and a sun for Brightness settings; brightness is persisted through Rust core `AppSettings.brightness`.
+- Legacy egui fallback (`src/`) still uses the previous fixed mode-tab shell until the next legacy parity pass; the Tauri `apps/desktop` implementation and the `.agents` / `.claude` UI rules are authoritative for this revision.
 - Use the Orca charcoal + orange token system from `apps/desktop/src/styles/tokens.css`; keep `src/theme.rs` in sync for the legacy egui shell. Do not introduce a new theme or default blue VS Code styling.
 - **File-type icons are borderless**: render `TS`, `TSX`, `{}`, `M↓`, etc. as bare colored monospace glyphs. Do not wrap file-type marks in boxes, rounded backgrounds, or outlines. Folder icons and brand/workspace tiles are exempt.
 - Desktop reference canvas is 1600×960; app baseline is 1600×960 logical pixels (min 1120×720). Clamp columns on narrow windows so they never overlap, and let content scroll inside panels.

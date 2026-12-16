@@ -6,6 +6,7 @@
   overflow: hidden;
   background: var(--bg-app);
   color: var(--text);
+  filter: brightness(var(--ui-brightness, 1));
 }
 
 .sidebar {
@@ -111,6 +112,11 @@
   color: var(--text-secondary);
 }
 
+.icon-button.is-active {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
 .panel-toggle {
   margin-left: auto;
   width: 25px;
@@ -171,8 +177,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  height: 168px;
-  flex: 0 0 168px;
+  height: auto;
+  flex: 0 0 auto;
   margin: 8px 8px 0;
 }
 
@@ -857,6 +863,7 @@
 }
 
 .side-footer {
+  position: relative;
   height: 48px;
   flex: 0 0 48px;
   display: flex;
@@ -871,6 +878,72 @@
   display: flex;
   align-items: center;
   gap: 3px;
+}
+
+.brightness-control {
+  position: relative;
+}
+
+.brightness-menu {
+  position: absolute;
+  left: -4px;
+  bottom: 34px;
+  z-index: 30;
+  width: 190px;
+  padding: 9px 10px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: #1f1f1f;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  animation: menu-in 110ms var(--ease-out);
+}
+
+.brightness-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.brightness-menu-head strong {
+  color: var(--accent-light);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.brightness-slider {
+  display: block;
+  width: 100%;
+  margin: 9px 0 7px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.brightness-presets {
+  display: flex;
+  gap: 4px;
+}
+
+.brightness-presets button {
+  flex: 1 1 0;
+  height: 23px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: center;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.brightness-presets button:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.brightness-presets button.is-active {
+  background: var(--bg-selected);
+  color: var(--text);
 }
 
 .side-footer-right {
@@ -904,76 +977,134 @@
   border-bottom: 1px solid var(--border);
 }
 
-.mode-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 44px;
-  flex: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 500;
-  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease,
-    border-color var(--duration-fast) ease;
-}
-
-.mode-tab-code,
-.mode-tab-agent {
-  width: 84px;
-}
-
-.mode-tab-orchestrate {
-  width: 106px;
-}
-
-.mode-tab:hover {
-  background: rgba(255, 255, 255, 0.025);
-  color: var(--text-secondary);
-}
-
-.mode-tab.is-active {
-  background: #202020;
-  color: var(--text);
-  border-bottom-color: var(--text);
-}
-
-.context-tabs {
+.editor-tabs {
   display: flex;
   align-items: stretch;
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 
-.context-tab {
+.editor-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-tab {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 0 1 auto;
+  min-width: 92px;
+  max-width: 188px;
+  height: 44px;
+  border-right: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.editor-tab:hover {
+  background: #1c1c1c;
+  color: var(--text-secondary);
+}
+
+.editor-tab.is-active {
+  background: #202020;
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.editor-tab-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 5px 0 12px;
+  color: inherit;
+  font-size: 12px;
+}
+
+.editor-tab-main .file-glyph {
+  flex: none;
+  font-size: 9.5px;
+}
+
+.editor-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-tab-dirty {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.editor-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: auto 5px auto 0;
+  flex: none;
+  border-radius: 5px;
+  color: var(--text-faint);
+  opacity: 0;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease,
+    opacity var(--duration-fast) ease;
+}
+
+.editor-tab:hover .editor-tab-close,
+.editor-tab.is-active .editor-tab-close,
+.editor-tab-close:focus-visible {
+  opacity: 1;
+}
+
+.editor-tab-close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.editor-tabs-empty {
+  align-self: center;
+  padding: 0 14px;
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.workspace-mode-tab {
   display: flex;
   align-items: center;
   gap: 8px;
   height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   flex: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
-  font-size: 12px;
-  white-space: nowrap;
-  transition: color var(--duration-fast) ease, background-color var(--duration-fast) ease;
-}
-
-.context-tab:hover {
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.022);
-}
-
-.context-tab .file-glyph {
-  font-size: 9.5px;
-}
-
-.hash-mark {
-  color: var(--text-faint);
+  background: #202020;
+  color: var(--text);
   font-size: 13px;
+  font-weight: 500;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.workspace-mode-tabs {
+  display: flex;
+  align-items: stretch;
+}
+
+.workspace-mode-tab .icon {
+  color: var(--text-secondary);
+}
+
+.workspace-tabs-spacer {
+  flex: 1 1 auto;
 }
 
 .tab-plus {
@@ -999,13 +1130,6 @@
   margin-left: auto;
   padding-right: 12px;
   flex: none;
-}
-
-.tabbar-orange-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 
 .tabbar-menu-wrap {
@@ -1602,10 +1726,6 @@
 }
 
 @media (max-width: 1280px) {
-  .context-tabs {
-    display: none;
-  }
-
   .filebar-edited,
   .filebar-path {
     display: none;

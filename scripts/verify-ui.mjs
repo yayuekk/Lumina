@@ -118,7 +118,11 @@ try {
 
   // Initial Code mode
   const initial = await evaluate(`(() => ({
-    activeMode: document.querySelector('.mode-tab.is-active')?.textContent?.trim(),
+    activeMode: document.querySelector('.nav-row.is-active span')?.textContent?.trim(),
+    navLabels: [...document.querySelectorAll('.nav-row')].map((row) => row.querySelector('span')?.textContent?.trim() || ''),
+    activeTab: document.querySelector('.editor-tab.is-active .editor-tab-name')?.textContent?.trim(),
+    hasModeTabs: Boolean(document.querySelector('.mode-tab')),
+    hasBrightness: Boolean(document.querySelector('.brightness-control button')),
     fileName: document.querySelector('.filebar-name')?.textContent?.trim(),
     detailTitle: document.querySelector('.detail-title')?.textContent?.trim(),
     lineCount: document.querySelectorAll('.cm-line').length,
@@ -126,6 +130,9 @@ try {
     leftColumn: getComputedStyle(document.querySelector('.app-shell')).getPropertyValue('--left-width').trim()
   }))()`);
   check("boots into Code mode", initial.activeMode === "Code", JSON.stringify(initial));
+  check("left sidebar is the three-mode switcher", JSON.stringify(initial.navLabels) === JSON.stringify(["Agents", "Fleet", "Code"]), JSON.stringify(initial.navLabels));
+  check("code mode top bar only shows open file tabs", initial.activeTab === "auth.controller.ts" && !initial.hasModeTabs, JSON.stringify({ activeTab: initial.activeTab, hasModeTabs: initial.hasModeTabs }));
+  check("footer exposes brightness settings", initial.hasBrightness, String(initial.hasBrightness));
   check("opens auth.controller.ts demo", initial.fileName === "auth.controller.ts", initial.fileName);
   check("renders detail thread title", initial.detailTitle === "Refactor login session flow", initial.detailTitle);
   check("renders editable CodeMirror content", initial.lineCount >= 20, String(initial.lineCount));
@@ -133,19 +140,23 @@ try {
   check("default left width is 340px", initial.leftColumn === "340px", initial.leftColumn);
 
   // Mode switching
-  await clickByText(".mode-tab", "Agent");
+  await clickByText(".nav-row", "Agents");
   await waitFor("document.querySelector('.agent-pane.is-active')");
-  const agentTitle = await evaluate("document.querySelector('.detail-title')?.textContent?.trim()");
-  check("Agent mode switches center and detail", agentTitle?.includes("Pay button ignores first tap on Safari"), agentTitle);
+  const agentState = await evaluate(`(() => ({
+    title: document.querySelector('.detail-title')?.textContent?.trim(),
+    tab: document.querySelector('.workspace-mode-tab')?.textContent?.trim()
+  }))()`);
+  check("Agents opens Agent workspace and detail", agentState.title?.includes("Pay button ignores first tap on Safari") && agentState.tab === "Agent", JSON.stringify(agentState));
 
-  await clickByText(".mode-tab", "Orchestrate");
+  await clickByText(".nav-row", "Fleet");
   await waitFor("document.querySelector('.orchestrate-pane.is-active')");
   const orch = await evaluate(`(() => ({
     title: document.querySelector('.detail-title')?.textContent?.trim(),
+    tab: document.querySelector('.workspace-mode-tab')?.textContent?.trim(),
     workers: document.querySelectorAll('.worker-card').length,
     planRows: document.querySelectorAll('.plan-row').length
   }))()`);
-  check("Orchestrate mode renders fleet workspace", orch.title === "Fix expired session handling" && orch.workers === 3 && orch.planRows === 4, JSON.stringify(orch));
+  check("Fleet renders Orchestrate workspace", orch.title === "Fix expired session handling" && orch.tab === "Orchestrate" && orch.workers === 3 && orch.planRows === 4, JSON.stringify(orch));
 
   // Pause all interaction
   await clickByText(".small-button", "Pause all");
@@ -153,12 +164,29 @@ try {
   check("Pause all toggles orchestration status", paused.includes("Lead paused"), paused);
 
   // Back to code, select session.ts
-  await clickByText(".mode-tab", "Code");
+  await clickByText(".nav-row", "Code");
   await waitFor("document.querySelector('.code-pane.is-active')");
   await clickByText(".tree-row", "session.ts");
   await waitFor("document.querySelector('.filebar-name')?.textContent?.includes('session.ts')");
   const sessionContent = await evaluate("document.querySelector('.cm-content')?.textContent || ''");
   check("file tree switches demo document", sessionContent.includes("createSession"), sessionContent.slice(0, 80));
+  const openedTabs = await evaluate("[...document.querySelectorAll('.editor-tab .editor-tab-name')].map((tab) => tab.textContent.trim())");
+  check("opening a file adds a closable editor tab", openedTabs.length === 2 && openedTabs.includes("auth.controller.ts") && openedTabs.includes("session.ts"), JSON.stringify(openedTabs));
+
+  await clickByText(".editor-tab-main", "auth.controller.ts");
+  await waitFor("document.querySelector('.editor-tab.is-active .editor-tab-name')?.textContent?.trim() === 'auth.controller.ts'");
+  const closedTab = await evaluate(`(() => {
+    const tab = [...document.querySelectorAll('.editor-tab')].find((node) => node.textContent.includes('auth.controller.ts'));
+    const button = tab?.querySelector('.editor-tab-close');
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await waitFor("document.querySelectorAll('.editor-tab').length === 1");
+  const afterClose = await evaluate(`(() => ({
+    tabs: [...document.querySelectorAll('.editor-tab .editor-tab-name')].map((tab) => tab.textContent.trim()),
+    active: document.querySelector('.editor-tab.is-active .editor-tab-name')?.textContent?.trim()
+  }))()`);
+  check("file tab closes and activates the neighbor", closedTab && afterClose.tabs.length === 1 && afterClose.tabs[0] === "session.ts" && afterClose.active === "session.ts", JSON.stringify(afterClose));
 
   // Editor typing marks dirty
   await evaluate("document.querySelector('.cm-content').focus(); true");
@@ -166,9 +194,10 @@ try {
   await sleep(150);
   const afterTyping = await evaluate(`(() => ({
     edited: document.querySelector('.filebar-edited')?.textContent?.trim(),
+    dirtyDot: Boolean(document.querySelector('.editor-tab.is-active .editor-tab-dirty')),
     hasTyped: (document.querySelector('.cm-content')?.textContent || '').includes('// typed')
   }))()`);
-  check("CodeMirror accepts typing and marks unsaved", afterTyping.hasTyped && afterTyping.edited === "Unsaved", JSON.stringify(afterTyping));
+  check("CodeMirror accepts typing and marks unsaved", afterTyping.hasTyped && afterTyping.edited === "Unsaved" && afterTyping.dirtyDot, JSON.stringify(afterTyping));
 
   // Detail apply change path
   await clickByText(".tree-row", "auth.controller.ts");
@@ -197,6 +226,22 @@ try {
   await waitFor("(document.querySelector('.console-output')?.textContent || '').includes('preview command completed')");
   const consoleText = await evaluate("document.querySelector('.console-output')?.textContent || ''");
   check("console runs a real command path", consoleText.includes("echo ui-check"), consoleText.slice(-100));
+
+  // Brightness settings popover
+  await evaluate("document.querySelector('.brightness-control button')?.click(); true");
+  await waitFor("document.querySelector('.brightness-menu')");
+  const brightnessInput = await evaluate(`(() => {
+    const input = document.querySelector('.brightness-slider');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '110');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await sleep(100);
+  const brightnessValue = await evaluate("getComputedStyle(document.querySelector('.app-shell')).getPropertyValue('--ui-brightness').trim()");
+  check("brightness setting updates the shell", brightnessInput && brightnessValue === "1.1", `${brightnessInput} ${brightnessValue}`);
+  await evaluate("document.querySelector('.brightness-control button')?.click(); true");
 
   // Composer interaction
   await clickByText(".send-button", "");
@@ -261,6 +306,8 @@ try {
   await sleep(150);
   const persisted = await evaluate("getComputedStyle(document.querySelector('.app-shell')).getPropertyValue('--left-width').trim()");
   check("layout persists via settings", persisted === "390px", persisted);
+  const persistedBrightness = await evaluate("getComputedStyle(document.querySelector('.app-shell')).getPropertyValue('--ui-brightness').trim()");
+  check("brightness persists via settings", persistedBrightness === "1.1", persistedBrightness);
 
   // Restore default layout for clean acceptance
   await evaluate(`(() => {

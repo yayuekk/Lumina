@@ -33,7 +33,7 @@ import { OrchestrateView } from "./components/OrchestrateView";
 import { ReplyBox } from "./components/ReplyBox";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { Sidebar } from "./components/Sidebar";
-import { TabBar } from "./components/TabBar";
+import { TabBar, type WorkspaceTabItem } from "./components/TabBar";
 
 const EDITOR_DEFAULT_FONT = 14;
 
@@ -89,9 +89,14 @@ export function App() {
   const [mode, setMode] = useState<AppMode>("code");
   const [layout, setLayout] = useState<LayoutSettings>({ ...DEFAULT_LAYOUT });
   const [search, setSearch] = useState("");
-  const [selectedDemoFile, setSelectedDemoFile] = useState("auth.controller.ts");
+  const [demoTabs, setDemoTabs] = useState<string[]>(["auth.controller.ts"]);
+  const [activeDemoFile, setActiveDemoFile] = useState<string | null>("auth.controller.ts");
+  const [demoDirty, setDemoDirty] = useState<Record<string, boolean>>({});
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
-  const [activeRealDoc, setActiveRealDoc] = useState<DocumentSnapshot | null>(null);
+  const [realTabs, setRealTabs] = useState<DocumentSnapshot[]>([]);
+  const [activeRealDocId, setActiveRealDocId] = useState<number | null>(null);
+  const [hasRealEditors, setHasRealEditors] = useState(false);
+  const [brightness, setBrightness] = useState(1);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [terminalOutput, setTerminalOutput] = useState("");
   const [terminalRunning, setTerminalRunning] = useState(false);
@@ -106,15 +111,28 @@ export function App() {
   const [settingsReady, setSettingsReady] = useState(false);
 
   const demoDocsRef = useRef<Map<string, DemoDocSnapshot>>(new Map());
+  const realDocsRef = useRef<Map<number, DocumentSnapshot>>(new Map());
   const codeCanvasRef = useRef<CodeCanvasHandle | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const settingsReadyRef = useRef(false);
+  const brightnessRef = useRef(1);
   const terminalBufferRef = useRef("");
   const terminalFrameRef = useRef<number | null>(null);
   const terminalRunningRef = useRef(false);
   const workspaceRef = useRef<WorkspaceSnapshot | null>(null);
   const activeDocRef = useRef<DocumentSnapshot | null>(null);
+  const activeRealDocIdRef = useRef<number | null>(null);
   workspaceRef.current = workspace;
+  activeRealDocIdRef.current = activeRealDocId;
+  brightnessRef.current = brightness;
+
+  const activeRealDoc = useMemo(
+    () =>
+      activeRealDocId === null
+        ? null
+        : realTabs.find((tab) => tab.docId === activeRealDocId) ?? null,
+    [activeRealDocId, realTabs],
+  );
   activeDocRef.current = activeRealDoc;
 
   const showToast = useCallback((message: string) => {
@@ -126,11 +144,11 @@ export function App() {
     }, 2400);
   }, []);
 
-  const saveSettings = useCallback((nextLayout: LayoutSettings) => {
+  const saveSettings = useCallback((nextLayout: LayoutSettings, nextBrightness = brightnessRef.current) => {
     if (!settingsReadyRef.current) return;
     void coreRequest({
       method: "settingsSet",
-      params: { settings: { layout: nextLayout } },
+      params: { settings: { layout: nextLayout, brightness: nextBrightness } },
     }).catch(() => {
       // Layout persistence is best-effort and must never block editing.
     });
@@ -146,30 +164,56 @@ export function App() {
 
   const { shellRef, effective, startResize } = useResizableLayout(layout, commitLayout);
 
-  const demoMode = !workspace && !activeRealDoc;
-  const demoDef = DEMO_FILES[selectedDemoFile] ?? DEMO_FILES["auth.controller.ts"];
-  const demoSnapshot = demoMode ? demoDocsRef.current.get(selectedDemoFile) : undefined;
+  const demoMode = !workspace && !hasRealEditors;
+  const demoDef = activeDemoFile ? DEMO_FILES[activeDemoFile] ?? null : null;
+  const demoSnapshot = demoMode && activeDemoFile ? demoDocsRef.current.get(activeDemoFile) : undefined;
 
   const fileName = demoMode
-    ? demoDef.name
+    ? demoDef?.name ?? null
     : activeRealDoc?.name ?? null;
   const filePath = demoMode ? null : activeRealDoc?.path ?? null;
-  const pathText = demoMode ? demoDef.path : activeRealDoc?.path ?? "";
-  const language = demoMode ? demoDef.language : activeRealDoc?.language ?? "plaintext";
+  const pathText = demoMode ? demoDef?.path ?? "" : activeRealDoc?.path ?? "";
+  const language = demoMode ? demoDef?.language ?? "plaintext" : activeRealDoc?.language ?? "plaintext";
   const initialContent = demoMode
-    ? demoSnapshot?.content ?? demoDef.content
+    ? demoSnapshot?.content ?? demoDef?.content ?? ""
     : activeRealDoc?.content ?? "";
-  const initialDirty = demoMode ? demoSnapshot?.dirty ?? false : false;
-  const lineOffset = demoMode ? demoDef.lineOffset : 0;
-  const initialCursorLine = demoMode ? demoSnapshot?.cursorLine ?? demoDef.cursorLine : 0;
-  const initialCursorCol = demoMode ? demoSnapshot?.cursorCol ?? demoDef.cursorCol : 0;
+  const initialDirty = demoMode ? demoSnapshot?.dirty ?? false : activeRealDoc?.dirty ?? false;
+  const lineOffset = demoMode ? demoDef?.lineOffset ?? 0 : 0;
+  const initialCursorLine = demoMode ? demoSnapshot?.cursorLine ?? demoDef?.cursorLine ?? 0 : 0;
+  const initialCursorCol = demoMode ? demoSnapshot?.cursorCol ?? demoDef?.cursorCol ?? 0 : 0;
   const docId = demoMode ? null : activeRealDoc?.docId ?? null;
   const revision = activeRealDoc?.revision ?? 0;
   const canvasKey = demoMode
-    ? `demo:${selectedDemoFile}`
+    ? `demo:${activeDemoFile ?? "empty"}`
     : activeRealDoc
       ? `real:${activeRealDoc.docId}`
-      : "empty";
+      : "real:empty";
+
+  const activeTabId = demoMode
+    ? activeDemoFile
+      ? `demo:${activeDemoFile}`
+      : null
+    : activeRealDocId !== null
+      ? `real:${activeRealDocId}`
+      : null;
+
+  const codeTabs = useMemo<WorkspaceTabItem[]>(
+    () =>
+      demoMode
+        ? demoTabs.map((name) => ({
+            id: `demo:${name}`,
+            name,
+            dirty: demoDirty[name] ?? demoDocsRef.current.get(name)?.dirty ?? false,
+            path: null,
+          }))
+        : realTabs.map((tab) => ({
+            id: `real:${tab.docId}`,
+            name: tab.name,
+            dirty: tab.dirty,
+            path: tab.path,
+          })),
+    [demoDirty, demoMode, demoTabs, realTabs],
+  );
 
   const appendTerminal = useCallback((text: string) => {
     terminalBufferRef.current += text;
@@ -260,6 +304,9 @@ export function App() {
         const settingsResponse = await coreRequest({ method: "settingsGet" });
         if (!cancelled && settingsResponse.kind === "settings") {
           setLayout(settingsResponse.data.layout);
+          const nextBrightness = Math.min(1.2, Math.max(0.8, settingsResponse.data.brightness));
+          brightnessRef.current = nextBrightness;
+          setBrightness(nextBrightness);
         }
         settingsReadyRef.current = true;
         if (!cancelled) setSettingsReady(true);
@@ -272,6 +319,7 @@ export function App() {
             });
             if (!cancelled && res.kind === "workspace") {
               setWorkspace(res.data);
+              setHasRealEditors(true);
               setMode("code");
             }
           } catch {
@@ -281,7 +329,11 @@ export function App() {
                 params: { path: boot.initialPath },
               });
               if (!cancelled && res.kind === "document") {
-                setActiveRealDoc(res.data);
+                const doc = res.data;
+                realDocsRef.current.set(doc.docId, doc);
+                setHasRealEditors(true);
+                setRealTabs((prev) => (prev.some((tab) => tab.docId === doc.docId) ? prev : [...prev, doc]));
+                setActiveRealDocId(doc.docId);
                 setMode("code");
               }
             } catch (error) {
@@ -302,6 +354,29 @@ export function App() {
     await codeCanvasRef.current?.flush();
   }, []);
 
+  const syncActiveRealSnapshot = useCallback(async () => {
+    const id = activeRealDocIdRef.current;
+    if (id === null) return;
+    await flushCode();
+    const snapshot = codeCanvasRef.current?.getSnapshot();
+    const current = realDocsRef.current.get(id);
+    if (!snapshot || !current) return;
+    realDocsRef.current.set(id, {
+      ...current,
+      content: snapshot.content,
+      dirty: snapshot.dirty,
+    });
+  }, [flushCode]);
+
+  const mergeLatestRealDocs = useCallback(
+    (tabs: DocumentSnapshot[]) =>
+      tabs.map((tab) => {
+        const latest = realDocsRef.current.get(tab.docId);
+        return latest ? { ...tab, ...latest } : tab;
+      }),
+    [],
+  );
+
   const handleModeChange = useCallback((next: AppMode) => {
     setMode(next);
     if (next === "code") {
@@ -316,28 +391,39 @@ export function App() {
         showToast("This is a demo link. Open the file from your real project tree.");
         return;
       }
-      setSelectedDemoFile(name);
+      setDemoTabs((prev) => (prev.includes(name) ? prev : [...prev, name]));
+      setActiveDemoFile(name);
       setMode("code");
+      requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
     },
     [demoMode, flushCode, showToast],
   );
 
   const openRealFile = useCallback(
     async (path: string) => {
-      await flushCode();
+      await syncActiveRealSnapshot();
       try {
         const response = await coreRequest({ method: "documentOpen", params: { path } });
         if (response.kind === "document") {
-          setActiveRealDoc(response.data);
+          const doc = response.data;
+          realDocsRef.current.set(doc.docId, doc);
+          setHasRealEditors(true);
+          setRealTabs((prev) => {
+            const next = prev.some((tab) => tab.docId === doc.docId)
+              ? prev.map((tab) => (tab.docId === doc.docId ? doc : tab))
+              : [...prev, doc];
+            return mergeLatestRealDocs(next);
+          });
+          setActiveRealDocId(doc.docId);
           setMode("code");
           requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
-          showToast(`Opened ${response.data.name}`);
+          showToast(`Opened ${doc.name}`);
         }
       } catch (error) {
         showToast((error as CoreError).message ?? String(error));
       }
     },
-    [flushCode, showToast],
+    [mergeLatestRealDocs, showToast, syncActiveRealSnapshot],
   );
 
   const handleOpenFileDialog = useCallback(async () => {
@@ -355,6 +441,7 @@ export function App() {
       });
       if (response.kind === "workspace") {
         setWorkspace(response.data);
+        setHasRealEditors(true);
         setMode("code");
         showToast(`Opened ${response.data.name} / main`);
       }
@@ -364,55 +451,166 @@ export function App() {
   }, [showToast]);
 
   const handleNewFile = useCallback(async () => {
-    await flushCode();
+    await syncActiveRealSnapshot();
     try {
       const response = await coreRequest({ method: "documentNew" });
       if (response.kind === "document") {
-        setActiveRealDoc(response.data);
+        const doc = response.data;
+        realDocsRef.current.set(doc.docId, doc);
+        setHasRealEditors(true);
+        setRealTabs((prev) => [...prev, doc]);
+        setActiveRealDocId(doc.docId);
         setMode("code");
-        showToast(`Created ${response.data.name}`);
+        requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
+        showToast(`Created ${doc.name}`);
       }
     } catch (error) {
       showToast((error as CoreError).message ?? String(error));
     }
-  }, [flushCode, showToast]);
+  }, [showToast, syncActiveRealSnapshot]);
+
+  const handleActivateTab = useCallback(
+    async (tabId: string) => {
+      if (tabId.startsWith("demo:")) {
+        if (!demoMode) return;
+        const name = tabId.slice(5);
+        await flushCode();
+        setActiveDemoFile(name);
+        setMode("code");
+        requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
+        return;
+      }
+      if (!tabId.startsWith("real:")) return;
+      const nextId = Number(tabId.slice(5));
+      if (!Number.isFinite(nextId)) return;
+      await syncActiveRealSnapshot();
+      const nextTabs = mergeLatestRealDocs(realTabs);
+      const target = nextTabs.find((tab) => tab.docId === nextId);
+      if (!target) return;
+      if (nextId === activeRealDocIdRef.current && target.path === null) {
+        setActiveRealDocId(nextId);
+        setMode("code");
+        requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
+        return;
+      }
+      let resolved = target;
+      if (target.path) {
+        try {
+          const response = await coreRequest({ method: "documentOpen", params: { path: target.path } });
+          if (response.kind === "document" && response.data.docId === nextId) {
+            resolved = { ...target, ...response.data };
+            realDocsRef.current.set(nextId, resolved);
+          }
+        } catch {
+          // Keep the cached snapshot if the file cannot be reopened.
+        }
+      } else {
+        const latest = realDocsRef.current.get(nextId);
+        if (latest) resolved = { ...target, ...latest };
+      }
+      setRealTabs(nextTabs.map((tab) => (tab.docId === nextId ? resolved : tab)));
+      setActiveRealDocId(nextId);
+      setHasRealEditors(true);
+      setMode("code");
+      requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
+    },
+    [demoMode, flushCode, mergeLatestRealDocs, realTabs, syncActiveRealSnapshot],
+  );
+
+  const handleCloseTab = useCallback(
+    async (tabId: string) => {
+      if (tabId.startsWith("demo:")) {
+        await flushCode();
+        const name = tabId.slice(5);
+        const index = demoTabs.indexOf(name);
+        const nextTabs = demoTabs.filter((tab) => tab !== name);
+        setDemoTabs(nextTabs);
+        if (activeDemoFile === name) {
+          const next = nextTabs[Math.min(index, nextTabs.length - 1)] ?? null;
+          setActiveDemoFile(next);
+        }
+        setMode("code");
+        requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
+        return;
+      }
+      if (!tabId.startsWith("real:")) return;
+      const closedId = Number(tabId.slice(5));
+      if (!Number.isFinite(closedId)) return;
+      await flushCode();
+      try {
+        await coreRequest({ method: "documentClose", params: { docId: closedId } });
+      } catch (error) {
+        showToast((error as CoreError).message ?? String(error));
+        return;
+      }
+      realDocsRef.current.delete(closedId);
+      const index = realTabs.findIndex((tab) => tab.docId === closedId);
+      const nextTabs = mergeLatestRealDocs(realTabs.filter((tab) => tab.docId !== closedId));
+      setRealTabs(nextTabs);
+      if (activeRealDocId === closedId) {
+        const next = nextTabs[Math.min(index, nextTabs.length - 1)] ?? null;
+        setActiveRealDocId(next?.docId ?? null);
+      }
+      setMode("code");
+      requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
+    },
+    [activeDemoFile, activeRealDocId, demoTabs, flushCode, mergeLatestRealDocs, realTabs, showToast],
+  );
 
   const handleCloseDocument = useCallback(async () => {
-    await flushCode();
-    if (!activeRealDoc) return;
-    try {
-      await coreRequest({ method: "documentClose", params: { docId: activeRealDoc.docId } });
-      setActiveRealDoc(null);
-      showToast("Closed document");
-    } catch (error) {
-      showToast((error as CoreError).message ?? String(error));
-    }
-  }, [activeRealDoc, flushCode, showToast]);
+    const tabId = demoMode
+      ? activeDemoFile
+        ? `demo:${activeDemoFile}`
+        : null
+      : activeRealDocId !== null
+        ? `real:${activeRealDocId}`
+        : null;
+    if (!tabId) return;
+    await handleCloseTab(tabId);
+  }, [activeDemoFile, activeRealDocId, demoMode, handleCloseTab]);
 
   const handleSave = useCallback(() => {
     void codeCanvasRef.current?.save();
   }, []);
 
   const handleDocumentSaved = useCallback((result: SaveDocumentResult) => {
-    setActiveRealDoc((prev) =>
-      prev && prev.docId === result.docId
-        ? {
-            ...prev,
-            path: result.path,
-            name: result.name,
-            revision: result.revision,
-            dirty: result.dirty,
-            language: inferLanguageFromPath(result.path),
-          }
-        : prev,
-    );
+    const patch = {
+      path: result.path,
+      name: result.name,
+      revision: result.revision,
+      dirty: result.dirty,
+      language: inferLanguageFromPath(result.path),
+    };
+    const current = realDocsRef.current.get(result.docId);
+    if (current) realDocsRef.current.set(result.docId, { ...current, ...patch });
+    setRealTabs((prev) => prev.map((tab) => (tab.docId === result.docId ? { ...tab, ...patch } : tab)));
   }, []);
 
   const handlePersistDemo = useCallback(
     (snapshot: DemoDocSnapshot) => {
-      demoDocsRef.current.set(selectedDemoFile, snapshot);
+      if (!activeDemoFile) return;
+      demoDocsRef.current.set(activeDemoFile, snapshot);
+      setDemoDirty((prev) =>
+        prev[activeDemoFile] === snapshot.dirty ? prev : { ...prev, [activeDemoFile]: snapshot.dirty },
+      );
     },
-    [selectedDemoFile],
+    [activeDemoFile],
+  );
+
+  const handleActiveRealDirty = useCallback(
+    (dirty: boolean) => {
+      if (demoMode) return;
+      const id = activeRealDocIdRef.current;
+      if (id === null) return;
+      const current = realDocsRef.current.get(id);
+      if (current) realDocsRef.current.set(id, { ...current, dirty });
+      setRealTabs((prev) => {
+        const tab = prev.find((item) => item.docId === id);
+        if (!tab || tab.dirty === dirty) return prev;
+        return prev.map((item) => (item.docId === id ? { ...item, dirty } : item));
+      });
+    },
+    [demoMode],
   );
 
   const handleToggleConsole = useCallback(() => {
@@ -428,7 +626,10 @@ export function App() {
   }, []);
 
   const handleOpenInCode = useCallback(() => {
-    if (demoMode) setSelectedDemoFile("session.ts");
+    if (demoMode) {
+      setDemoTabs((prev) => (prev.includes("session.ts") ? prev : [...prev, "session.ts"]));
+      setActiveDemoFile("session.ts");
+    }
     setMode("code");
     setDetailTabs((prev) => ({ ...prev, code: 0 }));
     requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
@@ -438,11 +639,6 @@ export function App() {
     setMode("code");
     setDetailTabs((prev) => ({ ...prev, code: 1 }));
     requestAnimationFrame(() => codeCanvasRef.current?.requestMeasure());
-  }, []);
-
-  const handleShowOrchestratePlan = useCallback(() => {
-    setMode("orchestrate");
-    setDetailTabs((prev) => ({ ...prev, orchestrate: 1 }));
   }, []);
 
   const handleApplyChange = useCallback(async () => {
@@ -464,7 +660,9 @@ export function App() {
         cursorCol: 0,
       });
     }
-    setSelectedDemoFile("session.ts");
+    setDemoTabs((prev) => (prev.includes("session.ts") ? prev : [...prev, "session.ts"]));
+    setActiveDemoFile("session.ts");
+    setDemoDirty((prev) => ({ ...prev, "session.ts": true }));
     setMode("code");
     setDetailTabs((prev) => ({ ...prev, code: 0 }));
     showToast("Applied expiry guard to session.ts");
@@ -488,6 +686,16 @@ export function App() {
       showToast(`Sent to ${target}: ${text.slice(0, 42)}${text.length > 42 ? "…" : ""}`);
     },
     [showToast],
+  );
+
+  const handleBrightnessChange = useCallback(
+    (value: number) => {
+      const next = Math.min(1.2, Math.max(0.8, value));
+      brightnessRef.current = next;
+      setBrightness(next);
+      saveSettings(layout, next);
+    },
+    [layout, saveSettings],
   );
 
   const projectsExpanded = effective.projectsHeight > 44;
@@ -569,12 +777,13 @@ export function App() {
         "--composer-height": `${effective.composerHeight}px`,
         "--reply-height": `${effective.replyHeight}px`,
         "--console-height": `${effective.consoleHeight}px`,
+        "--ui-brightness": String(brightness),
       }) as CSSProperties,
-    [effective],
+    [brightness, effective],
   );
 
   const workspaceName = workspace?.name ?? "Aurora";
-  const contextName = fileName ?? "auth.controller.ts";
+  const contextName = fileName ?? "No file open";
 
   return (
     <div className="app-shell" ref={shellRef} style={shellStyle} data-settings-ready={settingsReady ? "1" : "0"}>
@@ -585,7 +794,7 @@ export function App() {
         onSearchChange={setSearch}
         demoMode={demoMode}
         workspace={workspace}
-        selectedDemoFile={selectedDemoFile}
+        selectedDemoFile={activeDemoFile}
         selectedRealPath={activeRealDoc?.path ?? null}
         onSelectDemoFile={(name) => void handleSelectDemoFile(name)}
         onSelectRealFile={(path) => void openRealFile(path)}
@@ -595,20 +804,21 @@ export function App() {
         onStartResize={startResize}
         projectsExpanded={projectsExpanded}
         onToggleProjects={handleToggleProjects}
+        brightness={brightness}
+        onBrightnessChange={handleBrightnessChange}
       />
 
       <main className="center-column">
         <TabBar
           mode={mode}
-          onModeChange={handleModeChange}
-          codeContextName={fileName}
+          openTabs={codeTabs}
+          activeTabId={activeTabId}
+          onActivateTab={(id) => void handleActivateTab(id)}
+          onCloseTab={(id) => void handleCloseTab(id)}
           onOpenFileDialog={() => void handleOpenFileDialog()}
           onOpenFolderDialog={() => void handleOpenFolderDialog()}
           onToggleConsole={handleToggleConsole}
           onSave={handleSave}
-          onOpenDemoFile={(name) => void handleSelectDemoFile(name)}
-          onShowOrchestratePlan={handleShowOrchestratePlan}
-          onToast={showToast}
         />
 
         <div className="center-content">
@@ -640,6 +850,7 @@ export function App() {
               onOpenFolderDialog={() => void handleOpenFolderDialog()}
               onPersistDemo={handlePersistDemo}
               onDocumentSaved={handleDocumentSaved}
+              onDirtyChange={handleActiveRealDirty}
               onToast={showToast}
               onStartResize={startResize}
             />
@@ -680,7 +891,7 @@ export function App() {
         />
         <ReplyBox
           mode={mode}
-          activeFileName={fileName ?? "auth.controller.ts"}
+          activeFileName={fileName ?? "No file open"}
           seed={replySeed}
           onSend={handleReplySend}
           onStartResize={startResize}
