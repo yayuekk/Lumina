@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex ↔ Claude Code Sync"
+  short_description: "Mirror project rules and skills to both Codex and Claude Code"
+  default_prompt: "Use $codex-claude-sync whenever the user asks to add or update a rule or skill; keep AGENTS.md/.agents and CLAUDE.md/.claude copies in sync."

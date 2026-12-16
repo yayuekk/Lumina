@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumina — Orca-style Agent IDE Proposals</title>
+<link rel="stylesheet" href="orca-style.css">
+</head>
+<body>
+<div id="app"></div>
+<script>
+const mode = (location.hash || '#code').replace('#', '');
+
+const P = {
+  search: `<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>`,
+  panel: `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>`,
+  list: `<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none"/>`,
+  bolt: `<path d="M13 2L5 13h6l-1 9 8-12h-6l1-8z"/>`,
+  bot: `<rect x="4" y="7" width="16" height="12" rx="4"/><path d="M12 3v4"/><circle cx="9" cy="13" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.3" fill="currentColor" stroke="none"/><path d="M9 16.5c1.8 1 4.2 1 6 0"/>`,
+  folder: `<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`,
+  folderOpen: `<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v1H7l-2 8H5a2 2 0 0 1-2-2z"/><path d="M7 10h14l-2 8H5"/>`,
+  down: `<path d="M6 9l6 6 6-6"/>`,
+  right: `<path d="M9 6l6 6-6 6"/>`,
+  plus: `<path d="M12 5v14M5 12h14"/>`,
+  more: `<circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/>`,
+  filter: `<path d="M4 6h16M7 12h10M10 18h4"/>`,
+  code: `<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>`,
+  nodes: `<rect x="3" y="4" width="6" height="5" rx="1.5"/><rect x="15" y="4" width="6" height="5" rx="1.5"/><rect x="9" y="15" width="6" height="5" rx="1.5"/><path d="M6 9v3h12V9M12 12v3"/>`,
+  clock: `<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>`,
+  play: `<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>`,
+  pause: `<rect x="7" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none"/>`,
+  mic: `<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>`,
+  send: `<path d="M12 19V5M6 11l6-6 6 6"/>`,
+  check: `<path d="M5 12l4 4L19 6"/>`,
+  git: `<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M8 7h5a5 5 0 0 1 5 5v5"/>`,
+  arrowUpRight: `<path d="M7 17L17 7M9 7h8v8"/>`,
+  sliders: `<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#1b1b1b"/><circle cx="15" cy="12" r="2" fill="#1b1b1b"/><circle cx="10" cy="18" r="2" fill="#1b1b1b"/>`,
+  help: `<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .8-1.7 1.3-1.7 2.7"/><circle cx="12" cy="17.5" r=".8" fill="currentColor" stroke="none"/>`,
+  refresh: `<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>`,
+  stack: `<path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/>`,
+  chat: `<path d="M4 5h16v11H9l-5 4V5z"/>`,
+  plug: `<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-5 5 5 5 0 0 1-5-5V8zM12 16v5"/>`
+};
+
+const ico = (name, cls = 'sm') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>`;
+
+const botFace = `<svg viewBox="0 0 24 24" fill="none"><path d="M12 4v3" stroke="rgba(255,255,255,.78)" stroke-width="1.6" stroke-linecap="round"/><rect x="5" y="7" width="14" height="11" rx="4" fill="rgba(20,20,20,.16)" stroke="rgba(255,255,255,.88)" stroke-width="1.5"/><circle cx="9.3" cy="12.4" r="1.1" fill="#fff"/><circle cx="14.7" cy="12.4" r="1.1" fill="#fff"/><path d="M9.5 15.6c1.5.8 3.5.8 5 0" stroke="rgba(255,255,255,.86)" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+
+const AV = {
+  scout: `linear-gradient(145deg,#7e8aa5,#46516a)`,
+  lumina: `linear-gradient(145deg,#8d7cff,#4e429c)`,
+  lead: `linear-gradient(145deg,#c58d4e,#7f592b)`,
+  ci: `linear-gradient(145deg,#c88b4d,#8b5e2f)`,
+  review: `linear-gradient(145deg,#5d958b,#3a645e)`,
+  release: `linear-gradient(145deg,#9e5a5a,#693b3b)`,
+  standup: `linear-gradient(145deg,#6c7088,#45495b)`,
+  docs: `linear-gradient(145deg,#5d80aa,#3b5778)`,
+  worker1: `linear-gradient(145deg,#c58d4e,#7f592b)`,
+  worker2: `linear-gradient(145deg,#5d958b,#3a645e)`,
+  worker3: `linear-gradient(145deg,#9d5e5e,#693b3b)`
+};
+
+const botAvatar = (bg, cls = '') => `<div class="bot-avatar ${cls}" style="background:${bg}">${botFace}</div>`;
+const avatarWithDot = (bg, dot = '') => `<div class="avatar-wrap">${botAvatar(bg)}<span class="avatar-dot ${dot}"></span></div>`;
+
+const CODE = [
+  [25, `<span class="kw">import</span> { createSession, revokeSession } <span class="kw">from</span> <span class="str">'./session'</span>;`],
+  [26, `<span class="kw">import</span> { loginSchema } <span class="kw">from</span> <span class="str">'./schemas'</span>;`],
+  [27, ``],
+  [28, `<span class="kw">export</span> <span class="kw">async</span> <span class="kw">function</span> <span class="fn">login</span>(<span class="v">req</span>: <span class="ty">Request</span>, <span class="v">res</span>: <span class="ty">Response</span>) {`],
+  [29, `  <span class="kw">const</span> parsed = loginSchema.<span class="fn">safeParse</span>(req.body);`],
+  [30, `  <span class="kw">if</span> (!parsed.success) {`],
+  [31, `    <span class="kw">return</span> res.<span class="fn">status</span>(<span class="num">400</span>).<span class="fn">json</span>({ error: <span class="str">'Invalid credentials'</span> });`],
+  [32, `  }`],
+  [33, ``],
+  [34, `  <span class="kw">const</span> { email, password } = parsed.data;`],
+  [35, `  <span class="kw">const</span> user = <span class="kw">await</span> users.<span class="fn">findByEmail</span>(email);`],
+  [36, `  <span class="kw">if</span> (!user || !(<span class="kw">await</span> <span class="fn">verifyPassword</span>(password, user.hash))) {`],
+  [37, `    logger.<span class="fn">warn</span>(<span class="str">'Failed login attempt'</span>, { email });`],
+  [38, `    <span class="kw">return</span> res.<span class="fn">status</span>(<span class="num">401</span>).<span class="fn">json</span>({ error: <span class="str">'Unauthorized'</span> });`],
+  [39, `  }`],
+  [40, ``],
+  [41, `  <span class="kw">const</span> session = <span class="kw">await</span> <span class="fn">createSession</span>(user.id);`],
+  [42, `  res.<span class="fn">cookie</span>(<span class="str">'session'</span>, session.token, { httpOnly: <span class="kw">true</span> });`],
+  [43, `  <span class="kw">return</span> res.<span class="fn">status</span>(<span class="num">200</span>).<span class="fn">json</span>({ user: <span class="fn">sanitize</span>(user) });`],
+  [44, `}`],
+  [45, ``],
+  [46, `<span class="kw">export</span> <span class="kw">async</span> <span class="kw">function</span> <span class="fn">logout</span>(<span class="v">req</span>: <span class="ty">Request</span>, <span class="v">res</span>: <span class="ty">Response</span>) {`],
+  [47, `  <span class="kw">await</span> <span class="fn">revokeSession</span>(req.cookies.session);`],
+  [48, `}`]
+];
+
+const TREE = [
+  { d: 0, k: 'folder-open', n: 'src' },
+  { d: 1, k: 'folder', n: 'components' },
+  { d: 1, k: 'folder-open', n: 'services' },
+  { d: 2, k: 'ts', n: 'auth.controller.ts', active: true, right: `<span class="tree-flow">FLOW</span>` },
+  { d: 2, k: 'ts', n: 'session.ts', right: `<span class="tree-mark">M</span><span class="tree-dot"></span>` },
+  { d: 2, k: 'ts', n: 'api.client.ts' },
+  { d: 2, k: 'ts', n: 'router.ts' },
+  { d: 1, k: 'folder', n: 'hooks' },
+  { d: 1, k: 'folder-open', n: 'tests' },
+  { d: 2, k: 'ts', n: 'auth.test.ts', right: `<span class="tree-mark">U</span><span class="tree-dot"></span>` },
+  { d: 1, k: 'folder', n: 'utils' },
+  { d: 0, k: 'json', n: 'package.json' },
+  { d: 0, k: 'json', n: 'tsconfig.json' },
+  { d: 0, k: 'md', n: 'README.md' }
+];
+
+function sideHead() {
+  return `
+    <div class="side-head">
+      <div class="traffic"><i></i><i></i><i></i></div>
+      <div class="brand">Lumina</div>
+      <div class="side-toggle">${ico('panel', 'sm')}</div>
+    </div>`;
+}
+
+function searchBox() {
+  return `<div class="search">${ico('search', 'sm')}<span class="placeholder">Search</span><span class="keycap">⌘ K</span></div>`;
+}
+
+function nav(m) {
+  const item = (id, icon, label, badge = '') => `<div class="nav-item ${m === id ? 'active' : ''}"><span class="ic">${ico(icon, 'sm')}</span>${label}${badge ? `<span class="count">${badge}</span>` : ''}</div>`;
+  return `<div class="nav">${item('tasks', 'list', 'Tasks')}${item('automations', 'bolt', 'Automations')}${item('agent', 'bot', 'Agents', '6')}${item('orchestrate', 'nodes', 'Fleet', '3')}${item('code', 'folder', 'Files')}</div>`;
+}
+
+function treeRow(item) {
+  const isFolder = item.k === 'folder' || item.k === 'folder-open';
+  const gl = item.k === 'ts' ? 'TS' : item.k === 'tsx' ? 'TSX' : item.k === 'json' ? '{}' : item.k === 'md' ? 'M↓' : '';
+  const folder = item.k === 'folder-open'
+    ? `<span class="tree-chev">${ico('down', 'xs')}</span><span class="tree-folder">${ico('folderOpen', 'sm')}</span>`
+    : `<span class="tree-chev">${ico('right', 'xs')}</span><span class="tree-folder">${ico('folder', 'sm')}</span>`;
+  const file = `<span class="tree-chev"></span><span class="tree-glyph g-${item.k}">${gl}</span>`;
+  return `<div class="tree-row ${item.active ? 'active' : ''}" style="padding-left:${6 + item.d * 12}px">${isFolder ? folder : file}<span class="tree-name">${item.n}</span>${item.right || ''}</div>`;
+}
+
+function filesSection() {
+  return `
+    <section class="side-section">
+      <div class="side-section-head"><span>Files<span class="sub">Aurora / main</span></span><div class="side-tools">${ico('plus', 'sm')}${ico('more', 'sm')}</div></div>
+      <div class="tree">${TREE.map(treeRow).join('')}</div>
+    </section>`;
+}
+
+function agentsSection() {
+  return `
+    <section class="side-section">
+      <div class="side-section-head"><span>Agents</span><div class="side-tools">${ico('search', 'sm')}${ico('filter', 'sm')}${ico('plus', 'sm')}</div></div>
+      <div class="list">
+        <div class="bot active">
+          <div class="avatar-wrap">${botAvatar(AV.scout)}<span class="avatar-dot"></span></div>
+          <div class="bot-info"><div class="bot-name">Scout</div><div class="bot-sub">1 needs you</div></div>
+          <div class="bot-meta"><div class="bot-time">2</div><div class="bot-spin">↻ 2</div></div>
+        </div>
+        <div class="subtask active"><span class="ic">${ico('clock', 'xs')}</span><span>Home Chat</span><span class="time">2m</span></div>
+        <div class="subtask"><span class="sub-dot"></span><span>safari-pay-click</span><span class="time">6m</span></div>
+        <div class="subtask"><span class="sub-dot"></span><span>webkit-repro-test</span><span class="time">2m 41s</span></div>
+        <div class="subtask"><span class="sub-dot"></span><span>#eng · checkout on Safari?</span><span class="time">18m</span></div>
+        <div class="bot">
+          <div class="avatar-wrap">${botAvatar(AV.ci)}<span class="avatar-dot green"></span></div>
+          <div class="bot-info"><div class="bot-name">CI Watch</div><div class="bot-sub">e2e/cart.spec is flaky, not a re...</div></div>
+          <div class="bot-meta"><div class="bot-time">2h</div><div class="bot-spin">›</div></div>
+        </div>
+        <div class="bot">
+          <div class="avatar-wrap">${botAvatar(AV.review)}<span class="avatar-dot"></span></div>
+          <div class="bot-info"><div class="bot-name">Review buddy</div><div class="bot-sub">2 working</div></div>
+          <div class="bot-meta"><div class="bot-spin">↻ 2</div></div>
+        </div>
+        <div class="bot">
+          <div class="avatar-wrap">${botAvatar(AV.release)}</div>
+          <div class="bot-info"><div class="bot-name">Release notes</div><div class="bot-sub">Notes for 4.12 are in #eng.</div></div>
+          <div class="bot-meta"><div class="bot-time">1d</div><div class="bot-spin">›</div></div>
+        </div>
+        <div class="bot">
+          <div class="avatar-wrap">${botAvatar(AV.standup)}</div>
+          <div class="bot-info"><div class="bot-name">Standup</div><div class="bot-sub">Posted today's standup to #en...</div></div>
+          <div class="bot-meta"><div class="bot-time">5h</div><div class="bot-spin">›</div></div>
+        </div>
+        <div class="bot">
+          <div class="avatar-wrap">${botAvatar(AV.docs)}</div>
+          <div class="bot-info"><div class="bot-name">Docs helper</div><div class="bot-sub">Opened acme/docs#212 for th...</div></div>
+          <div class="bot-meta"><div class="bot-time">3d</div><div class="bot-spin">›</div></div>
+        </div>
+      </div>
+    </section>`;
+}
+
+function fleetSection() {
+  return `
+    <section class="side-section">
+      <div class="side-section-head"><span>Fleet<span class="sub">Aurora / main</span></span><div class="side-tools">${ico('plus', 'sm')}${ico('more', 'sm')}</div></div>
+      <div class="fleet">
+        <div class="lead-row">
+          <div class="lead-top">${botAvatar(AV.lead, 'xs')}<span class="lead-name">Lumina Lead</span><span class="lead-state">Running</span></div>
+          <div class="lead-text">Fix expired session handling</div>
+          <div class="lead-progress"><i></i></div>
+        </div>
+        <div class="fleet-row active">
+          <span class="fleet-dot dot-orange"></span>
+          <div class="fleet-copy"><div class="fleet-title"><span class="id">W1</span> Auth API <span class="fleet-status run">RUNNING</span></div><div class="fleet-sub">worktree/auth · 2 files +3 −1</div></div>
+        </div>
+        <div class="fleet-row">
+          <span class="fleet-dot dot-muted"></span>
+          <div class="fleet-copy"><div class="fleet-title"><span class="id">W2</span> Tests <span class="fleet-status queue">QUEUED</span></div><div class="fleet-sub">worktree/tests · waiting on W1</div></div>
+        </div>
+        <div class="fleet-row needs">
+          <span class="fleet-dot dot-orange"></span>
+          <div class="fleet-copy"><div class="fleet-title"><span class="id">W3</span> Review <span class="fleet-status needs">NEEDS YOU</span></div><div class="fleet-sub">worktree/review · API contract</div></div>
+        </div>
+        <div class="add-worker">${ico('plus', 'xs')} Add worker</div>
+        <div class="side-section-head" style="margin-top:7px;margin-bottom:2px"><span>Linked files</span><span class="sub">Flow 3</span></div>
+        <div class="tree-row" style="padding-left:2px;height:25px;flex:0 0 25px"><span class="tree-glyph g-ts">TS</span><span class="tree-name">auth.controller.ts</span><span class="tree-owner">W1</span></div>
+        <div class="tree-row" style="padding-left:2px;height:25px;flex:0 0 25px"><span class="tree-glyph g-ts">TS</span><span class="tree-name">session.ts</span><span class="tree-owner">W1</span></div>
+        <div class="tree-row" style="padding-left:2px;height:25px;flex:0 0 25px"><span class="tree-glyph g-ts">TS</span><span class="tree-name">auth.test.ts</span><span class="tree-owner">W2</span></div>
+      </div>
+    </section>`;
+}
+
+function sideFoot(m) {
+  return `
+    <div class="projects">${ico('right', 'xs')} Projects <div class="tools">${ico('sliders', 'sm')}${ico('plus', 'sm')}</div></div>
+    <div class="side-foot">
+      ${ico('sliders', 'sm')}${ico('help', 'sm')}
+      <span class="spacer"></div>
+      <div class="sound"><i style="height:6px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:13px"></i></div>
+      <span>${m === 'agent' ? 'Scout · Folder' : m === 'orchestrate' ? 'Fleet · 3 worktrees' : 'Folder · main'}</span>
+    </div>`;
+}
+
+function sidebar(m) {
+  const section = m === 'code' ? filesSection() : m === 'agent' ? agentsSection() : fleetSection();
+  const foot = `
+    <div class="projects">${ico('right', 'xs')} Projects <div class="tools">${ico('sliders', 'sm')}${ico('plus', 'sm')}</div></div>
+    <div class="side-foot">${ico('sliders', 'sm')}${ico('help', 'sm')}<span style="flex:1"></span><div class="sound"><i style="height:6px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:13px"></i></div><span>${m === 'agent' ? 'Scout · Folder' : m === 'orchestrate' ? 'Fleet · 3 worktrees' : 'Folder · main'}</span></div>`;
+  return `<aside class="sidebar">${sideHead()}${searchBox()}${nav(m)}${section}${foot}</aside>`;
+}
+
+function tabbar(m) {
+  const t = (id, label, icon) => `<div class="tab mode-tab ${m === id ? 'active' : ''}"><span class="tab-ic">${ico(icon, 'sm')}</span>${label}</div>`;
+  let extra = '';
+  if (m === 'code') {
+    extra = `<div class="tab"><span class="tab-ic" style="font-family:var(--mono);font-size:10px;color:#78a8f5">TS</span>auth.controller.ts</div>`;
+  } else if (m === 'agent') {
+    extra = `<div class="tab"><div class="bot-avatar xs" style="background:${AV.scout}">${botFace}</div>Scout</div><div class="tab">#eng · checkout on Safari?</div>`;
+  } else {
+    extra = `<div class="tab"><span class="tab-ic">${ico('nodes', 'sm')}</span>Fleet plan</div><div class="tab"><span class="tab-ic" style="font-family:var(--mono);font-size:10px;color:#78a8f5">TS</span>session.ts</div>`;
+  }
+  return `<div class="tabbar">${t('code', 'Code', 'code')}${t('agent', 'Agent', 'bot')}${t('orchestrate', 'Orchestrate', 'nodes')}${extra}<div class="tab-plus">${ico('plus', 'sm')}</div><div class="tabbar-spacer"></div><div class="tabbar-tools"><span class="tab-context-dot"></span>${ico('more', 'sm')}</div></div>`;
+}
+
+function codeCenter() {
+  const lines = CODE.map(([n, html]) => {
+    if (n === 41) {
+      return `<div class="code-line active"><span class="bp-dot"></span><span class="ln">41</span><span class="src">${html}<span class="inline-chip">Lumina · session expiry guard</span></span></div>`;
+    }
+    return `<div class="code-line"><span class="ln">${n}</span><span class="src">${html || ''}</span></div>`;
+  }).join('');
+  return `
+    <div class="filebar">
+      <span class="fg">TS</span><span class="fname">auth.controller.ts</span><span class="fmeta">Edited 2m ago</span><span class="fpath">services / auth.controller.ts</span>
+      <div class="filebar-right">
+        <div class="seg"><div class="seg-item active">Code</div><div class="seg-item">Tests <b>12</b></div><div class="seg-item">Preview</div></div>
+        <div class="run-btn">${ico('play', 'xs')} Run</div>
+      </div>
+    </div>
+    <div class="editor">${lines}</div>
+    <div class="editor-status">
+      <span>Ln 41, Col 24</span><span>Spaces: 2</span><span>TypeScript</span><span>UTF-8</span>
+      <span class="right"><span class="ok">✓ 12 / 12 tests</span><span class="ok">● main</span><span>3 changes</span></span>
+    </div>
+    <div class="center-composer">
+      <div class="composer-placeholder">Ask Lumina to edit this file, @ mention an agent, / for commands</div>
+      <div class="composer-row">
+        <div class="composer-plus">${ico('plus', 'sm')}</div>
+        <div class="composer-chip"><span class="fg">TS</span>auth.controller.ts</div>
+        <div class="composer-model">Claude Opus 5.5 Med ${ico('down', 'xs')}</div>
+        <div class="composer-ic">${ico('mic', 'sm')}</div>
+        <div class="send-btn">${ico('send', 'sm')}</div>
+      </div>
+    </div>
+    <div class="center-foot"><span>Aurora · main</span><span>feature/auth-flow</span><span class="right"><span>TypeScript</span><span>Spaces: 2</span><span>UTF-8</span></span></div>`;
+}
+
+function agentCenter() {
+  return `
+    <div class="chat-scroll">
+      <div class="chat-meta">${ico('clock', 'xs')} Scheduled · Morning bug digest · 9:00 AM</div>
+      <p class="chat-p">Three new bugs overnight, none urgent. I moved ENG-479 to the payments team and closed ENG-470 as a duplicate of the cart badge bug.</p>
+      <div class="chat-act"><span class="ic">${ico('stack', 'sm')}</span><span class="txt">Linear · Triage new bugs · Issue created · ENG-482</span></div>
+      <div class="worked"><span class="mini-bot">${ico('bot', 'xs')}</span>Worked for 48s <span class="chev">›</span></div>
+      <p class="chat-p">New bug from support: the Pay button does nothing on the first tap in Safari. 14 reports since yesterday's deploy, all Safari 18 on iOS and macOS. I reproduced it on WebKit, so it's ours, not the payment provider.</p>
+      <div class="chat-act"><span class="ic">${ico('list', 'sm')}</span><span class="txt">Added and moved <span class="inline-pill"><span class="pulse"></span>Pay button ignores first tap on Safari</span> to In progress</span></div>
+      <div class="chat-act"><span class="ic">${ico('refresh', 'sm')}</span><span class="txt">Started safari-pay-click</span></div>
+      <div class="chat-act"><span class="ic">${ico('refresh', 'sm')}</span><span class="txt">Started webkit-repro-test</span></div>
+      <div class="worked"><span class="mini-bot">${ico('bot', 'xs')}</span>Worked for 6m 12s <span class="chev">›</span></div>
+      <p class="chat-p">Found it. <span class="inline-code">PayButton</span> starts the payment on <span class="inline-code">pointerdown</span>, and Safari drops that event while the sticky cart footer overlaps the button. The fix listens for <span class="inline-code">click</span> instead. WebKit tests pass, <strong>38 of 38</strong>, and the new repro test fails without it.</p>
+      <div class="worked"><span class="mini-bot">${ico('bot', 'xs')}</span>Worked for 1m 24s <span class="chev">›</span></div>
+      <div class="chat-act"><span class="ic">${ico('git', 'sm')}</span><span class="txt">Opened <span class="inline-pill">acme/web#1287</span> · Fix Safari Pay tap</span></div>
+      <div class="chat-act"><span class="ic">${ico('check', 'sm')}</span><span class="txt">Pushed <span class="inline-code">91a2d7e</span> · WebKit tests <b>38 of 38 passing</b></span></div>
+      <div class="chat-act"><span class="ic">${ico('git', 'sm')}</span><span class="txt">Linked <span class="inline-pill">acme/web#1287</span> to <span class="inline-pill"><span class="orange-dot"></span>Pay button ignores first tap on Safari</span></span></div>
+      <div class="chat-act"><span class="ic">${ico('list', 'sm')}</span><span class="txt">Added <span class="inline-pill">Sticky cart footer covers Pay on small screens</span></span></div>
+      <div class="chat-act"><span class="ic">${ico('list', 'sm')}</span><span class="txt">Asked you about <span class="inline-pill"><span class="orange-dot"></span>Pay button ignores first tap on Safari</span></span></div>
+    </div>
+    <div class="agent-composer">
+      <div class="composer-placeholder">Ask anything, @ to mention bots or files, / for commands</div>
+      <div class="composer-row">
+        <div class="composer-plus">${ico('plus', 'sm')}</div>
+        <div class="composer-chip"><span class="fg">@</span>Scout</div>
+        <div class="composer-model">Claude Opus 5.5 Med ${ico('down', 'xs')}</div>
+        <div class="composer-ic">${ico('mic', 'sm')}</div>
+        <div class="send-btn">${ico('send', 'sm')}</div>
+      </div>
+    </div>
+    <div class="center-foot"><span>Maya's MacBook Pro</span><span>Scout</span><span>Home Chat</span><span class="right"><span>Folder</span></span></div>`;
+}
+
+function orchestrateCenter() {
+  const plan = (cls, icon, name, owner, meta) => `<div class="plan-row ${cls}"><span class="p-ic">${icon}</span><span class="p-name">${name}</span><span class="p-owner">${owner}</span><span class="p-meta">${meta}</span></div>`;
+  return `
+    <div class="fleet-main">
+      <div class="fleet-top">
+        <div><div class="fleet-title-big">Fix expired session handling</div><div class="fleet-meta"><span class="orange-dot"></span>Lead running · 2 active · 1 needs you</div></div>
+        <div class="fleet-controls"><div class="small-btn">${ico('pause', 'xs')} Pause all</div><div class="small-btn">${ico('more', 'sm')}</div></div>
+      </div>
+      <div class="lead-message">
+        ${botAvatar(AV.lead, 'xs')}
+        <div><span class="name">Lumina Lead</span>I split the work across 3 worktrees. W1 is patching <span class="inline-code">session.ts</span>, W2 is waiting on the diff, and W3 needs your call on the API contract.</div>
+      </div>
+      <div class="plan-card">
+        <div class="plan-head"><b>Plan</b><span>2 / 4 steps</span></div>
+        ${plan('done', ico('check', 'xs'), 'Scope auth API', 'Lead', '2m ago')}
+        ${plan('active', `<span class="dot-orange" style="width:6px;height:6px;border-radius:50%;display:block"></span>`, 'Patch session.ts', 'W1', '6m 12s')}
+        ${plan('todo', `<span class="dot-muted" style="width:6px;height:6px;border-radius:50%;display:block"></span>`, 'Add regression tests', 'W2', 'queued')}
+        ${plan('todo', `<span class="dot-muted" style="width:6px;height:6px;border-radius:50%;display:block"></span>`, 'Review + merge', 'Lead', 'blocked')}
+      </div>
+      <div class="workers-grid">
+        <div class="worker-card active">
+          <div class="worker-head"><span class="wid">W1</span>Auth API<span class="wstate run">RUNNING</span></div>
+          <div class="worker-sub"><span>worktree/auth</span><b>+3</b><b class="neg">−1</b></div>
+          <div class="worker-bar"><i style="width:64%"></i></div>
+        </div>
+        <div class="worker-card">
+          <div class="worker-head"><span class="wid">W2</span>Tests<span class="wstate">QUEUED</span></div>
+          <div class="worker-sub"><span>worktree/tests</span><span>waiting on W1</span></div>
+          <div class="worker-bar"><i style="width:0%"></i></div>
+        </div>
+        <div class="worker-card needs">
+          <div class="worker-head"><span class="wid">W3</span>Review<span class="wstate needs">NEEDS YOU</span></div>
+          <div class="worker-sub"><span>worktree/review</span><span>API contract</span></div>
+          <div class="worker-bar"><i style="width:38%"></i></div>
+        </div>
+      </div>
+      <div class="feed-label"><span>Activity</span><span>3 worktrees · main</span></div>
+      <div class="feed">
+        <div class="chat-act"><span class="ic">${ico('nodes', 'sm')}</span><span class="txt">Lead assigned <b>W1 · Auth API</b> to <span class="inline-pill">session.ts</span></span></div>
+        <div class="chat-act"><span class="ic">${ico('refresh', 'sm')}</span><span class="txt">W1 started worktree <span class="inline-code">worktree/auth</span></span></div>
+        <div class="chat-act"><span class="ic">${ico('code', 'sm')}</span><span class="txt">W1 edited <span class="inline-pill"><span class="g-ts mono" style="font-size:10px">TS</span>session.ts</span> <span class="inline-pill"><b style="color:var(--green)">+6</b><b style="color:var(--red);margin-left:4px">−2</b></span></span></div>
+        <div class="chat-act"><span class="ic">${ico('chat', 'sm')}</span><span class="txt">W3 needs you: <span class="inline-pill"><span class="orange-dot"></span>Keep refresh-token drift behind the contract?</span></span></div>
+        <div class="chat-act"><span class="ic">${ico('clock', 'sm')}</span><span class="txt">W2 queued <b>Add regression tests</b> until W1 finishes</span></div>
+      </div>
+      <div class="feed-label"><span>Recent changes</span><span>3 files</span></div>
+      <div class="changes-list">
+        <div class="change-row"><span class="fg">TS</span><span class="cname">session.ts</span><span class="owner-chip">W1</span><span class="cstat">+6<span>−2</span></span></div>
+        <div class="change-row"><span class="fg">TS</span><span class="cname">auth.controller.ts</span><span class="owner-chip">W1</span><span class="cstat">+4<span>−1</span></span></div>
+        <div class="change-row"><span class="fg">TS</span><span class="cname">auth.test.ts</span><span class="owner-chip">W2</span><span class="cstat">+18<span>−0</span></span></div>
+      </div>
+    </div>
+    <div class="fleet-composer">
+      <div class="composer-placeholder">Ask the lead, assign a worker, or type / for commands</div>
+      <div class="composer-row">
+        <div class="composer-plus">${ico('plus', 'sm')}</div>
+        <div class="composer-chip"><span class="fg">@</span>Lumina Lead</div>
+        <div class="composer-model">Claude Opus 5.5 Med ${ico('down', 'xs')}</div>
+        <div class="composer-ic">${ico('mic', 'sm')}</div>
+        <div class="send-btn">${ico('send', 'sm')}</div>
+      </div>
+    </div>
+    <div class="center-foot"><span>Aurora · 3 worktrees</span><span>feature/auth-flow</span><span class="right"><span class="ok">● 2 running</span><span class="ok">● 1 needs you</span></span></div>`;
+}
+
+function codeDetail() {
+  return `
+    <div class="detail-tabs">
+      <div class="dtab active">${ico('chat', 'sm')}Thread <span class="num">1</span></div>
+      <div class="dtab">${ico('code', 'sm')}Diff</div>
+      <div class="dtab">${ico('folder', 'sm')}Files</div>
+      <div class="dtab">${ico('list', 'sm')}Activity</div>
+    </div>
+    <div class="detail-body">
+      <div class="crumb"><span>←</span> Home <span class="bot-avatar sm" style="background:${AV.lumina}">${botFace}</span><b>Lumina</b></div>
+      <div class="detail-title">Refactor login session flow</div>
+      <div class="status-line"><span class="od"></span>Live context <span class="muted">· auth.controller.ts</span></div>
+      <div class="chips"><div class="pill"><span class="oc"></span>auth.controller.ts</div><div class="pill"><span class="gc"></span>session.ts</div><div class="pill"><span class="bc"></span>12 tests</div></div>
+      <div class="divider"></div>
+      <div class="section-row"><span class="active-tab">Chat</span><span class="link">auth.controller.ts</span><span class="arrow">↗</span></div>
+      <div class="done-means"><span class="label">Done means</span><span>Expired sessions are rejected and covered by regression tests.</span></div>
+      <div class="section-label">Changes</div>
+      <div class="diff-card">
+        <div class="diff-head"><span class="fg">TS</span><span>session.ts</span><span class="stat">+6 <span>−2</span></span></div>
+        <div class="diff-lines">
+          <div class="diff-line del">- if (!session) return null;</div>
+          <div class="diff-line add">+ if (!session || session.expired) {</div>
+          <div class="diff-line add">+   await revokeSession(session.id);</div>
+          <div class="diff-line add">+   return null;</div>
+          <div class="diff-line">  }</div>
+        </div>
+      </div>
+      <div class="msg-card">
+        <div class="msg-head"><span class="bot-avatar sm" style="background:${AV.lumina}">${botFace}</span><b>Lumina</b><span class="time">1m ago</span></div>
+        <div class="msg-text">I found the session expiry gap in <span class="inline-code">session.ts</span>. The guard is ready; tests are next.</div>
+        <div class="quick-row"><div class="quick-btn orange">${ico('check', 'xs')}Apply change</div><div class="quick-btn">Compare</div><div class="quick-btn">Open diff</div></div>
+      </div>
+      <div class="section-label">Activity</div>
+      <div class="act-list">
+        <div class="act-row"><span class="ic">${ico('code', 'sm')}</span><div class="body">Lumina read <b>auth.controller.ts</b><span class="time">2m ago</span></div></div>
+        <div class="act-row"><span class="ic">${ico('check', 'sm')}</span><div class="body">Lumina edited <b>session.ts</b> <span class="ok" style="font-family:var(--mono);font-size:10px;color:var(--green)">+6</span> <span style="font-family:var(--mono);font-size:10px;color:var(--red)">−2</span><span class="time">1m ago</span></div></div>
+        <div class="act-row"><span class="ic okic">${ico('check', 'sm')}</span><div class="body">Tests <b>12 / 12 passing</b><span class="time">30s ago</span></div></div>
+        <div class="act-row"><span class="ic">${ico('clock', 'sm')}</span><div class="body">Waiting for your review<span class="time">now</span></div></div>
+      </div>
+      <div class="reply-box">
+        <div class="reply-to">Replying to: <b>auth.controller.ts</b></div>
+        <div class="reply-input"><span class="plus">${ico('plus', 'xs')}</span><span>Reply or tell Lumina what to change…</span><span class="send">${ico('send', 'xs')}</span></div>
+      </div>
+    </div>`;
+}
+
+function agentDetail() {
+  return `
+    <div class="detail-tabs">
+      <div class="dtab active">${ico('bot', 'sm')}Home <span class="num">1</span></div>
+      <div class="dtab">${ico('plug', 'sm')}Connectors</div>
+      <div class="dtab">${ico('chat', 'sm')}Chats</div>
+      <div class="dtab">${ico('folder', 'sm')}Files</div>
+    </div>
+    <div class="detail-body">
+      <div class="crumb"><span>←</span> Home <span class="bot-avatar sm" style="background:${AV.scout}">${botFace}</span><b>Scout</b></div>
+      <div class="detail-title"><span class="hash">#41</span> Pay button ignores first tap on Safari</div>
+      <div class="status-line"><span class="od"></span>Needs you <span>▾</span><span class="muted">Item 41 · Home Chat · 9:02 AM</span></div>
+      <div class="chips"><div class="pill"><span class="oc"></span>Fix Safari Pay tap</div><div class="pill"><span class="gc"></span>WebKit repro test</div><div class="pill"><span class="gc"></span>acme/web#1287</div></div>
+      <div class="divider"></div>
+      <div class="section-row"><span class="active-tab">Chat</span><span class="link">Home Chat</span><span class="arrow">↗</span></div>
+      <div class="done-means"><span class="label">Done means</span><span>The first tap on Pay works in Safari, and the fix is live.</span></div>
+      <div class="section-label">Activity</div>
+      <div class="act-list">
+        <div class="act-row"><span class="ic">${ico('plus', 'sm')}</span><div class="body"><b>Scout</b> added this item<span class="time">9:02 AM</span></div></div>
+        <div class="act-row"><span class="ic">${ico('play', 'sm')}</span><div class="body">Worker started: <b>Fix Safari Pay tap</b><span class="time">9:03 AM</span></div></div>
+        <div class="act-row"><span class="ic okic">${ico('check', 'sm')}</span><div class="body">Worker finished: <b>WebKit repro test</b><span class="time">9:06 AM</span><div class="sub">Repro fails before the fix, passes after</div></div></div>
+        <div class="act-row"><span class="ic">${ico('git', 'sm')}</span><div class="body"><b>Scout</b> linked <b>acme/web#1287</b><span class="time">9:08 AM</span></div></div>
+      </div>
+      <div class="msg-card" style="margin-top:auto">
+        <div class="msg-head"><span class="bot-avatar sm" style="background:${AV.scout}">${botFace}</span><b>Scout</b><span class="time">9:09 AM</span></div>
+        <div class="msg-text">The fix is ready in <span class="inline-code">acme/web#1287</span>.</div>
+        <div class="msg-q"><span class="orange-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--orange);margin-right:6px"></span>Ship it to everyone, or behind the <span class="inline-code">safari_pay_click</span> flag first?</div>
+        <div class="quick-row"><div class="quick-btn"><span>Behind a flag</span><span class="rec">Recommended</span></div><div class="quick-btn">To everyone</div></div>
+      </div>
+      <div class="reply-box">
+        <div class="reply-to">Replying to: <b>Ship it to everyone, or behind the safa...</b></div>
+        <div class="reply-input"><span class="plus">${ico('plus', 'xs')}</span><span>Reply in your own words, or pick an option...</span><span class="send">${ico('send', 'xs')}</span></div>
+      </div>
+    </div>`;
+}
+
+function orchestrateDetail() {
+  return `
+    <div class="detail-tabs">
+      <div class="dtab active">${ico('bot', 'sm')}Worker <span class="num">1</span></div>
+      <div class="dtab">${ico('nodes', 'sm')}Plan <span class="num">1</span></div>
+      <div class="dtab">${ico('chat', 'sm')}Chats</div>
+      <div class="dtab">${ico('folder', 'sm')}Files</div>
+    </div>
+    <div class="detail-body">
+      <div class="crumb"><span>←</span> Fleet <span class="bot-avatar sm" style="background:${AV.worker1}">${botFace}</span><b>W1 · Auth API</b></div>
+      <div class="detail-title">Fix expired session handling</div>
+      <div class="status-line"><span class="gd"></span>Running <span class="muted">· worktree/auth · started 6m ago</span></div>
+      <div class="chips"><div class="pill"><span class="oc"></span>worktree/auth</div><div class="pill"><span class="gc"></span>2 files</div><div class="pill"><span class="bc"></span>1 test passing</div></div>
+      <div class="divider"></div>
+      <div class="section-row"><span class="active-tab">Chat</span><span class="link">Home Chat</span><span class="arrow">↗</span></div>
+      <div class="done-means"><span class="label">Done means</span><span>Expired sessions are rejected and the login API contract stays stable.</span></div>
+      <div class="stat-chips"><div class="stat-chip"><span class="g">+3</span> additions</div><div class="stat-chip"><span class="r">−1</span> deletions</div><div class="stat-chip">2 files changed</div></div>
+      <div class="diff-card">
+        <div class="diff-head"><span class="fg">TS</span><span>session.ts</span><span class="stat">+6 <span>−2</span></span></div>
+        <div class="diff-lines">
+          <div class="diff-line del">- if (!session) return null;</div>
+          <div class="diff-line add">+ if (!session || session.expired) {</div>
+          <div class="diff-line add">+   await revokeSession(session.id);</div>
+          <div class="diff-line add">+   return null;</div>
+          <div class="diff-line">  }</div>
+        </div>
+      </div>
+      <div class="msg-card">
+        <div class="msg-head"><span class="bot-avatar sm" style="background:${AV.worker1}">${botFace}</span><b>W1 · Auth API</b><span class="time">1m ago</span></div>
+        <div class="msg-text">I patched <span class="inline-code">session.ts</span> with an expiry guard and kept the login API contract stable. Regression tests are running now.</div>
+        <div class="quick-row"><div class="quick-btn orange">${ico('code', 'xs')}Open in Code</div><div class="quick-btn">Pause</div><div class="quick-btn">Take over</div></div>
+      </div>
+      <div class="section-label">Activity</div>
+      <div class="act-list">
+        <div class="act-row"><span class="ic">${ico('nodes', 'sm')}</span><div class="body">Lead assigned <b>W1 · Auth API</b><span class="time">9:01 AM</span></div></div>
+        <div class="act-row"><span class="ic">${ico('git', 'sm')}</span><div class="body">W1 started <b>worktree/auth</b><span class="time">9:02 AM</span></div></div>
+        <div class="act-row"><span class="ic okic">${ico('check', 'sm')}</span><div class="body">W1 edited <b>session.ts</b><span class="time">9:04 AM</span></div></div>
+        <div class="act-row"><span class="ic">${ico('refresh', 'sm')}</span><div class="body">Regression tests running<span class="time">now</span></div></div>
+      </div>
+      <div class="reply-box">
+        <div class="reply-to">Replying to: <b>W1 · Auth API</b></div>
+        <div class="reply-input"><span class="plus">${ico('plus', 'xs')}</span><span>Reply to W1 or tell the lead what to change…</span><span class="send">${ico('send', 'xs')}</span></div>
+      </div>
+    </div>`;
+}
+
+function center(m) {
+  if (m === 'code') return codeCenter();
+  if (m === 'agent') return agentCenter();
+  return orchestrateCenter();
+}
+
+function detail(m) {
+  if (m === 'code') return codeDetail();
+  if (m === 'agent') return agentDetail();
+  return orchestrateDetail();
+}
+
+function render() {
+  const m = (mode === 'agent' || mode === 'orchestrate') ? mode : 'code';
+  document.getElementById('app').innerHTML = `<div class="window">${sidebar(m)}<main class="main">${tabbar(m)}${center(m)}</main><aside class="detail">${detail(m)}</aside></div>`;
+}
+
+render();
+</script>
+</body>
+</html>

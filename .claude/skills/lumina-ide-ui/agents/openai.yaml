@@ -1,0 +1,4 @@
+interface:
+  display_name: "LUMINA Agent IDE UI"
+  short_description: "Build the LUMINA Agent IDE Orca-style flat dark interface"
+  default_prompt: "Use $lumina-ide-ui to implement or review the LUMINA Agent IDE interface using the approved design images, resizable module panels, and project rules."

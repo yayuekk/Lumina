@@ -1,0 +1,4 @@
+interface:
+  display_name: "LUMINA Plugin System"
+  short_description: "Design Rust-core plugins with JS/TS bridge and engine adapters"
+  default_prompt: "Use $lumina-plugin-system when designing or implementing LUMINA plugins, JS/TS bridge support, or Unity/Unreal/Godot/Cocos/script adapters."

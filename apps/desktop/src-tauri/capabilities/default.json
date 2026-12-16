@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "LUMINA desktop core capability",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

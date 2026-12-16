@@ -1,0 +1,31 @@
+[workspace]
+members = [
+    "crates/lumina-protocol",
+    "crates/lumina-core",
+    "apps/desktop/src-tauri",
+]
+resolver = "2"
+
+[package]
+name = "code-ide"
+version = "0.1.0"
+edition = "2024"
+description = "Code-IDE — based on Rust + egui (legacy shell). New LUMINA desktop UI lives in apps/desktop."
+license = "Apache-2.0"
+
+[[bin]]
+name = "code-ide"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.38.1"
+rfd = "0.18.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rust Cargo Cleanup"
+  short_description: "Periodically run cargo clean to keep Rust target storage bounded"
+  default_prompt: "Use $rust-cargo-cleanup to check whether this Rust project needs cargo clean, and clean only when due."
