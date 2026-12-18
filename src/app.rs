@@ -398,6 +398,9 @@ impl CodeIdeApp {
             };
             app.stage_open = true;
         }
+        if app.stage_mode == StageMode::Console {
+            app.console_open = true;
+        }
 
         if let Ok(mode) = std::env::var("LUMINA_MODE") {
             app.mode = match mode.to_ascii_lowercase().as_str() {

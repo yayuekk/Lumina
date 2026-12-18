@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
+import type { AgentModel } from "../core/types";
 import type { AppMode } from "../types";
 import type { ResizeKind } from "../hooks/useResizableLayout";
 import { ResizeHandle } from "./ResizeHandle";
-import { PaperclipIcon, SendUpIcon } from "./Icons";
+import { ModelEffortControl } from "./ModelEffortControl";
+import { PermissionControl } from "./PermissionControl";
+import { FileGlyph, PaperclipIcon, SendUpIcon } from "./Icons";
+import { resolveAgentChatStyle } from "../agentStyle";
+import { tr, trf, useUiLocale } from "../i18n";
 
 interface ReplySeed {
   text: string;
@@ -11,13 +16,41 @@ interface ReplySeed {
 
 interface ReplyBoxProps {
   mode: AppMode;
+  provider?: string;
+  providerLabel?: string;
+  models: AgentModel[];
+  selectedModel: string;
+  selectedEffort: string;
+  permissionMode: string;
+  onSelectModel: (model: string) => void;
+  onSelectEffort: (effort: string) => void;
+  onSelectPermissionMode: (mode: string) => void;
   activeFileName: string;
   seed: ReplySeed | null;
   onSend: (text: string) => void;
   onStartResize: (kind: ResizeKind, event: PointerEvent) => void;
+  orchestrateEntity?: string;
 }
 
-export function ReplyBox({ mode, activeFileName, seed, onSend, onStartResize }: ReplyBoxProps) {
+export function ReplyBox({
+  mode,
+  provider = "codex",
+  providerLabel = "Codex",
+  models,
+  selectedModel,
+  selectedEffort,
+  permissionMode,
+  onSelectModel,
+  onSelectEffort,
+  onSelectPermissionMode,
+  activeFileName,
+  seed,
+  onSend,
+  onStartResize,
+  orchestrateEntity,
+}: ReplyBoxProps) {
+  const locale = useUiLocale();
+  const chatStyle = resolveAgentChatStyle(provider, providerLabel);
   const [value, setValue] = useState("");
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -38,15 +71,17 @@ export function ReplyBox({ mode, activeFileName, seed, onSend, onStartResize }: 
     mode === "code"
       ? activeFileName
       : mode === "agent"
-        ? "Ship it to everyone, or behind the safa..."
-        : "W1 · Auth API";
+        ? providerLabel
+        : orchestrateEntity ?? "Lumina Lead";
 
   const hint =
     mode === "code"
-      ? "Reply or tell Lumina what to change…"
+      ? trf(locale, "Ask {provider} to edit this file, @ mention files, / for commands", {
+          provider: providerLabel,
+        })
       : mode === "agent"
-        ? "Reply in your own words, or pick an option..."
-        : "Reply to W1 or tell the lead what to change…";
+        ? trf(locale, "Reply to {provider} in this chat…", { provider: providerLabel })
+        : tr(locale, "Message the selected worker or Lumina Lead…");
 
   const send = () => {
     const text = value.trim();
@@ -56,19 +91,85 @@ export function ReplyBox({ mode, activeFileName, seed, onSend, onStartResize }: 
     inputRef.current?.focus();
   };
 
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  };
+
+  if (mode === "code") {
+    return (
+      <section className="reply-area reply-code" aria-label={`${providerLabel} chat input`}>
+        <ResizeHandle kind="reply" direction="vertical" onStart={onStartResize} title={tr(locale, "Resize chat input")} />
+        <div className={`reply-card reply-code-card ${chatStyle === "claude-code" ? "is-claude-code" : "is-codex"}`}>
+          <textarea
+            ref={inputRef}
+            className="reply-code-input"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            placeholder={hint}
+            rows={2}
+            spellCheck={false}
+            onKeyDown={onKeyDown}
+          />
+          <div className="reply-code-footer">
+            <button
+              type="button"
+              className="reply-icon-button"
+              aria-label={tr(locale, "Add attachment")}
+              title={tr(locale, "Attach files or context")}
+              onClick={() => inputRef.current?.focus()}
+            >
+              <PaperclipIcon size={14} />
+            </button>
+            <span className="reply-context-chip" title={activeFileName}>
+              <FileGlyph name={activeFileName} />
+              <span>{activeFileName}</span>
+            </span>
+            <span className="reply-footer-spacer" />
+            <PermissionControl
+              compact
+              className="reply-permission-control"
+              provider={provider}
+              providerLabel={providerLabel}
+              value={permissionMode}
+              onChange={onSelectPermissionMode}
+            />
+            <ModelEffortControl
+              compact
+              showProviderIcon
+              className="reply-model-control"
+              models={models}
+              selectedModel={selectedModel}
+              selectedEffort={selectedEffort}
+              provider={provider}
+              providerLabel={providerLabel}
+              onSelectModel={onSelectModel}
+              onSelectEffort={onSelectEffort}
+            />
+            <button type="button" className="reply-send-button" aria-label={tr(locale, "Send reply")} title={tr(locale, "Send reply")} onClick={send}>
+              <SendUpIcon size={13} />
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="reply-area" aria-label="Reply">
-      <ResizeHandle kind="reply" direction="vertical" onStart={onStartResize} title="Resize reply" />
+    <section className={`reply-area reply-${mode}`} aria-label={tr(locale, "Reply")}>
+      <ResizeHandle kind="reply" direction="vertical" onStart={onStartResize} title={tr(locale, "Resize reply")} />
       <div className="reply-card">
         <div className="reply-to">
-          <span>Replying to: </span>
+          <span>{tr(locale, "Replying to: ")}</span>
           <strong>{entity}</strong>
         </div>
         <div className="reply-row">
           <button
             type="button"
             className="reply-icon-button"
-            aria-label="Add attachment"
+            aria-label={tr(locale, "Add attachment")}
             onClick={() => inputRef.current?.focus()}
           >
             <PaperclipIcon size={13} />
@@ -80,14 +181,9 @@ export function ReplyBox({ mode, activeFileName, seed, onSend, onStartResize }: 
             placeholder={hint}
             rows={1}
             spellCheck={false}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                send();
-              }
-            }}
+            onKeyDown={onKeyDown}
           />
-          <button type="button" className="reply-send-button" aria-label="Send reply" onClick={send}>
+          <button type="button" className="reply-send-button" aria-label={tr(locale, "Send reply")} onClick={send}>
             <SendUpIcon size={12} />
           </button>
         </div>
@@ -95,5 +191,3 @@ export function ReplyBox({ mode, activeFileName, seed, onSend, onStartResize }: 
     </section>
   );
 }
-
-

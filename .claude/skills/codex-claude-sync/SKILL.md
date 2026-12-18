@@ -36,6 +36,7 @@ If the repository has a Claude-compatible shared rule path, still keep the `.cla
 - `rust-cargo-cleanup` — periodic `cargo clean` policy and scripts
 - `lumina-plugin-system` — plugin system, JS/TS bridge, and engine/script adapters
 - `codex-claude-sync` — this synchronization convention
+- `rust-build-speed` — single-target fast/full Rust and Tauri build workflow
 
 ## Rules
 

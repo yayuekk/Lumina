@@ -22,10 +22,16 @@ eframe = "0.38.1"
 rfd = "0.18.0"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
+# Fast verification/release profile. Keep LTO off and parallel codegen for
+# day-to-day Tauri builds; distribution builds may opt into LTO when needed.
 [profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1
+opt-level = 2
+lto = false
+codegen-units = 16
 strip = true
 panic = "abort"
 
+# Avoid emitting full debug info for third-party crates; workspace crates keep
+# their own dev debug info.
+[profile.dev.package."*"]
+debug = 0

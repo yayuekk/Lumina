@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -9,19 +10,31 @@ import {
   type ReactNode,
 } from "react";
 import { coreRequest, saveFileDialog } from "../core/client";
-import type { CoreError, SaveDocumentResult, TextChange } from "../core/types";
+import type { CoreError, DebugBreakpoint, DebugSessionSnapshot, SaveDocumentResult, TextChange } from "../core/types";
 import type { ResizeKind } from "../hooks/useResizableLayout";
 import type { DemoDocSnapshot } from "../types";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
-import { FileGlyph, PlayIcon } from "./Icons";
+import {
+  BreakpointIcon,
+  FileGlyph,
+  PauseIcon,
+  PlayIcon,
+  StepInIcon,
+  StepOutIcon,
+  StepOverIcon,
+  StopIcon,
+} from "./Icons";
 import { ResizeHandle } from "./ResizeHandle";
+import { tr, useUiLocale } from "../i18n";
 
 export interface CodeCanvasHandle {
   flush: () => Promise<void>;
   save: () => Promise<void>;
   saveAs: () => Promise<void>;
   focus: () => void;
+  find: () => void;
   requestMeasure: () => void;
+  revealLine: (line: number) => void;
   getSnapshot: () => {
     content: string;
     dirty: boolean;
@@ -43,12 +56,35 @@ interface CodeCanvasProps {
   initialCursorCol: number;
   docId: number | null;
   initialRevision: number;
+  debugSourcePath: string | null;
+  debugBreakpoints: DebugBreakpoint[];
+  debugExecutionLine: number | null;
+  onToggleBreakpoint: (line: number) => void;
   consoleOpen: boolean;
   consoleNode: ReactNode;
   editorFontSize: number;
+  editorFontFamily: string;
+  editorLineHeight: number;
+  editorTabSize: number;
+  editorRenderWhitespace: boolean;
+  editorMinimap: boolean;
+  editorWordWrap: boolean;
+  editorLigatures: boolean;
+  editorFontSmoothing: boolean;
+  editorBreadcrumbs: boolean;
+  editorAutoSave: string;
+  editorTrimWhitespace: boolean;
+  onEditorFontSizeReset?: () => void;
   onToggleConsole: () => void;
   onRunCommand: () => void;
-  onSegmentClick: (kind: "tests" | "preview") => void;
+  debugSession: DebugSessionSnapshot | null;
+  onDebugStart: () => void;
+  onDebugContinue: () => void;
+  onDebugPause: () => void;
+  onDebugStepOver: () => void;
+  onDebugStepIn: () => void;
+  onDebugStepOut: () => void;
+  onDebugStop: () => void;
   onOpenFileDialog: () => void;
   onOpenFolderDialog: () => void;
   onPersistDemo: (snapshot: DemoDocSnapshot) => void;
@@ -89,12 +125,35 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
     initialCursorCol,
     docId,
     initialRevision,
+    debugSourcePath,
+    debugBreakpoints,
+    debugExecutionLine,
+    onToggleBreakpoint,
     consoleOpen,
     consoleNode,
     editorFontSize,
+    onEditorFontSizeReset,
+    editorFontFamily,
+    editorLineHeight,
+    editorTabSize,
+    editorRenderWhitespace,
+    editorMinimap,
+    editorWordWrap,
+    editorLigatures,
+    editorFontSmoothing,
+    editorBreadcrumbs,
+    editorAutoSave,
+    editorTrimWhitespace,
     onToggleConsole,
     onRunCommand,
-    onSegmentClick,
+    debugSession,
+    onDebugStart,
+    onDebugContinue,
+    onDebugPause,
+    onDebugStepOver,
+    onDebugStepIn,
+    onDebugStepOut,
+    onDebugStop,
     onOpenFileDialog,
     onOpenFolderDialog,
     onPersistDemo,
@@ -105,8 +164,11 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
   },
   ref,
 ) {
+  const locale = useUiLocale();
   const editorRef = useRef<CodeEditorHandle | null>(null);
   const [dirty, setDirty] = useState(initialDirty);
+  const [editTick, setEditTick] = useState(0);
+  const debugActive = Boolean(debugSession?.sessionId);
   const dirtyRef = useRef(initialDirty);
   const [cursor, setCursor] = useState({
     line: initialCursorLine,
@@ -115,15 +177,17 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
   const cursorRef = useRef(cursor);
   const latestContentRef = useRef(initialContent);
   const revisionRef = useRef(initialRevision);
-  const [segment, setSegment] = useState<"code" | "tests" | "preview">("code");
   const queueRef = useRef<TextChange[][]>([]);
   const drainingRef = useRef(false);
   const waitersRef = useRef<Array<() => void>>([]);
 
   const isDemoRef = useRef(isDemo);
+  const lineOffsetRef = useRef(lineOffset);
   const fileNameRef = useRef(fileName);
   const filePathRef = useRef(filePath);
   const docIdRef = useRef(docId);
+  const trimWhitespaceRef = useRef(editorTrimWhitespace);
+  trimWhitespaceRef.current = editorTrimWhitespace;
   const persistRef = useRef(onPersistDemo);
   const savedRef = useRef(onDocumentSaved);
   const dirtyChangeRef = useRef(onDirtyChange);
@@ -202,6 +266,7 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
     (changes: TextChange[], content: string) => {
       latestContentRef.current = content;
       markDirty(true);
+      setEditTick((value) => value + 1);
       if (isDemoRef.current) {
         persistRef.current({
           content,
@@ -261,6 +326,9 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
   }, [flush, markDirty]);
 
   const saveInternal = useCallback(async () => {
+    if (trimWhitespaceRef.current) {
+      editorRef.current?.trimTrailingWhitespace();
+    }
     await flush();
     if (isDemoRef.current) {
       markDirty(false);
@@ -296,6 +364,20 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
     }
   }, [flush, markDirty, saveAsInternal]);
 
+  useEffect(() => {
+    if (editorAutoSave !== "afterDelay" || !dirty || isDemoRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveInternal();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [dirty, editTick, editorAutoSave, saveInternal]);
+
+  const handleEditorBlur = useCallback(() => {
+    if (editorAutoSave === "onFocusChange" && dirtyRef.current && !isDemoRef.current) {
+      void saveInternal();
+    }
+  }, [editorAutoSave, saveInternal]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -303,7 +385,9 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
       save: saveInternal,
       saveAs: saveAsInternal,
       focus: () => editorRef.current?.focus(),
+      find: () => editorRef.current?.openSearch(),
       requestMeasure: () => editorRef.current?.requestMeasure(),
+      revealLine: (line: number) => editorRef.current?.revealLine(line, lineOffsetRef.current),
       getSnapshot: () => ({
         content: latestContentRef.current,
         dirty: dirtyRef.current,
@@ -319,58 +403,86 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
     [language],
   );
 
-  const editedLabel = !fileName ? "" : dirty ? "Unsaved" : isDemo ? "Edited 2m ago" : "";
+  const editedLabel = !fileName ? "" : dirty ? tr(locale, "Unsaved") : isDemo ? tr(locale, "Edited 2m ago") : "";
+  const breadcrumbParts = useMemo(() => {
+    const raw = (pathText || fileName || "").replace(/\\/g, "/").split("/").filter(Boolean);
+    const parts = raw.length > 0 ? raw : fileName ? [fileName] : [];
+    return parts.length > 5 ? ["…", ...parts.slice(-4)] : parts;
+  }, [fileName, pathText]);
 
   return (
-    <div className="code-canvas">
+    <div
+      className="code-canvas"
+      onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "0" && onEditorFontSizeReset) { event.preventDefault(); onEditorFontSizeReset(); } }}
+      data-canvas="1">
       <div className="filebar">
         <div className="filebar-left">
           <span className="filebar-glyph">
             {fileName ? <FileGlyph name={fileName} /> : <FileGlyph name="untitled.ts" />}
           </span>
-          <span className="filebar-name">{fileName ?? "No file open"}</span>
+          <span className="filebar-name">{fileName ?? tr(locale, "No file open")}</span>
           {editedLabel && <span className="filebar-edited">{editedLabel}</span>}
-          <span className="filebar-path">{fileName ? pathText : "Open a file or folder to begin"}</span>
+          <span className="filebar-path">{fileName ? pathText : tr(locale, "Open a file or folder to begin")}</span>
         </div>
-        <div className="filebar-controls">
-          <div className="segmented-control" aria-label="Preview mode">
+        <div className="filebar-controls code-compile-toolbar" aria-label="Compile, run and debug controls">
+          <button type="button" className="run-button" title={tr(locale, "Run command")} onClick={onRunCommand}>
+            <PlayIcon size={11} />
+            <span>{tr(locale, "Run")}</span>
+          </button>
+          <div className="debug-tools" role="group" aria-label="Debug controls">
             <button
               type="button"
-              className={segment === "code" ? "is-active" : ""}
-              onClick={() => setSegment("code")}
+              className="debug-tool debug-tool-breakpoint"
+              title={tr(locale, "Toggle breakpoint (F9)")}
+              aria-label="Toggle breakpoint"
+              disabled={!fileName}
+              onClick={() => {
+                if (fileName) onToggleBreakpoint(cursor.line + 1 + lineOffset);
+              }}
             >
-              Code
+              <BreakpointIcon size={11} />
             </button>
             <button
               type="button"
-              className={segment === "tests" ? "is-active" : ""}
-              onClick={() => {
-                setSegment("tests");
-                onSegmentClick("tests");
-              }}
+              className="debug-tool"
+              title={debugActive ? tr(locale, "Continue (F5)") : tr(locale, "Start debugging (F5)")}
+              aria-label={debugActive ? "Continue" : "Start debugging"}
+              onClick={debugActive ? onDebugContinue : onDebugStart}
             >
-              Tests 12
+              <PlayIcon size={11} />
             </button>
-            <button
-              type="button"
-              className={segment === "preview" ? "is-active" : ""}
-              onClick={() => {
-                setSegment("preview");
-                onSegmentClick("preview");
-              }}
-            >
-              Preview
+            <button type="button" className="debug-tool" title={tr(locale, "Pause (F6)")} aria-label="Pause" disabled={!debugActive} onClick={onDebugPause}>
+              <PauseIcon size={11} />
+            </button>
+            <button type="button" className="debug-tool" title={tr(locale, "Step over (F10)")} aria-label="Step over" disabled={!debugActive} onClick={onDebugStepOver}>
+              <StepOverIcon size={11} />
+            </button>
+            <button type="button" className="debug-tool" title={tr(locale, "Step into (F11)")} aria-label="Step into" disabled={!debugActive} onClick={onDebugStepIn}>
+              <StepInIcon size={11} />
+            </button>
+            <button type="button" className="debug-tool" title={tr(locale, "Step out (Shift+F11)")} aria-label="Step out" disabled={!debugActive} onClick={onDebugStepOut}>
+              <StepOutIcon size={11} />
+            </button>
+            <button type="button" className="debug-tool is-stop" title={tr(locale, "Stop (Shift+F5)")} aria-label="Stop" disabled={!debugActive} onClick={onDebugStop}>
+              <StopIcon size={10} />
             </button>
           </div>
-          <button type="button" className="run-button" onClick={onRunCommand}>
-            <PlayIcon size={11} />
-            <span>Run</span>
-          </button>
         </div>
       </div>
 
       <div className="code-body">
         <div className="editor-area">
+          {editorBreadcrumbs && fileName && (
+            <div className="editor-breadcrumbs" aria-label="Editor breadcrumbs">
+              {breadcrumbParts.map((part, index) => (
+                <span key={`${part}-${index}`} className={index === breadcrumbParts.length - 1 ? "is-current" : ""}>
+                  {index > 0 && <i>/</i>}
+                  {part}
+                </span>
+              ))}
+              <span className="editor-breadcrumb-language">{languageLabel}</span>
+            </div>
+          )}
           {fileName ? (
             <CodeEditor
               ref={editorRef}
@@ -379,21 +491,35 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
               lineOffset={lineOffset}
               cursorLine={initialCursorLine}
               cursorCol={initialCursorCol}
+              debugSourcePath={debugSourcePath}
+              debugBreakpoints={debugBreakpoints}
+              debugExecutionLine={debugExecutionLine}
               isDemoGuard={isDemo && fileName === "auth.controller.ts"}
+              onToggleBreakpoint={onToggleBreakpoint}
               fontSize={editorFontSize}
+              onEditorFontSizeReset={onEditorFontSizeReset}
+              fontFamily={editorFontFamily}
+              lineHeight={editorLineHeight}
+              tabSize={editorTabSize}
+              renderWhitespace={editorRenderWhitespace}
+              minimap={editorMinimap}
+              wordWrap={editorWordWrap}
+              ligatures={editorLigatures}
+              fontSmoothing={editorFontSmoothing}
               onChanges={handleChanges}
+              onBlur={handleEditorBlur}
               onCursor={handleCursor}
             />
           ) : (
             <div className="editor-empty">
-              <div className="editor-empty-title">Ready when you are</div>
-              <div className="editor-empty-sub">Open a file, open a folder, or press Ctrl+O to start</div>
+              <div className="editor-empty-title">{tr(locale, "Ready when you are")}</div>
+              <div className="editor-empty-sub">{tr(locale, "Open a file, open a folder, or press Ctrl+O to start")}</div>
               <div className="editor-empty-actions">
                 <button type="button" className="pill-button" onClick={onOpenFileDialog}>
-                  Open file
+                  {tr(locale, "Open file")}
                 </button>
                 <button type="button" className="pill-button is-primary" onClick={onOpenFolderDialog}>
-                  Open folder
+                  {tr(locale, "Open folder")}
                 </button>
               </div>
             </div>
@@ -441,4 +567,3 @@ export const CodeCanvas = forwardRef<CodeCanvasHandle, CodeCanvasProps>(function
     </div>
   );
 });
-

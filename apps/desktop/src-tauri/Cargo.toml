@@ -7,7 +7,9 @@ description = "LUMINA Agent IDE — Tauri 2 desktop shell"
 
 [lib]
 name = "lumina_desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop-only host: the binary links this as an rlib. Add cdylib/staticlib only
+# when Android/iOS targets are actually introduced.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -19,4 +21,3 @@ serde_json = "1"
 lumina-core = { path = "../../../crates/lumina-core" }
 lumina-protocol = { path = "../../../crates/lumina-protocol" }
 rfd = "0.18"
-

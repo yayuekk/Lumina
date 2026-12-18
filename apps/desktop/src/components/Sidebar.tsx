@@ -6,85 +6,103 @@ import {
   useState,
   type JSX,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { coreRequest, windowControl } from "../core/client";
-import type { FileNode, WorkspaceSnapshot } from "../core/types";
-import { AGENT_BOTS } from "../data/agent";
+import type {
+  AgentThread,
+  BotProfile,
+  FileNode,
+  OrchestrateRun,
+  OrchestrateSettings,
+  OrchestrateSnapshot,
+  WorkspaceSnapshot,
+} from "../core/types";
 import { DEMO_TREE } from "../data/demo";
-import { ORCHESTRATE_WORKERS } from "../data/orchestrate";
 import type { AppMode, FileKind } from "../types";
-import type { ResizeKind } from "../hooks/useResizableLayout";
 import {
   BotAvatar,
-  BotIcon,
+  ChatIcon,
+  CheckIcon,
   ChevronIcon,
-  CodeIcon,
+  CopyIcon,
+  EditIcon,
   FileGlyph,
-  FilterIcon,
   FolderTreeIcon,
   GearIcon,
   MoreIcon,
-  NodesIcon,
   PanelIcon,
+  PinIcon,
   PlusIcon,
+  ProviderIcon,
   SearchIcon,
-  SlidersIcon,
   SoundBarsIcon,
   SunIcon,
+  TrashIcon,
 } from "./Icons";
-import { ResizeHandle } from "./ResizeHandle";
+import { ContextMenu } from "./ContextMenu";
+import { FloatingPopover } from "./FloatingPopover";
+import { tr, trf, useUiLocale } from "../i18n";
+import { startWindowDrag, toggleMaximizeFromTitlebar } from "../windowDrag";
+import { agentProviderCompactLabel, agentProviderLabel } from "../agentProviders";
+
+function projectPathKey(path: string): string {
+  return path.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+function projectDisplayName(path: string): string {
+  const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
 
 interface SidebarProps {
   mode: AppMode;
-  onModeChange: (mode: AppMode) => void;
   search: string;
   onSearchChange: (value: string) => void;
   demoMode: boolean;
   workspace: WorkspaceSnapshot | null;
+  workspaceName: string;
   selectedDemoFile: string | null;
   selectedRealPath: string | null;
   onSelectDemoFile: (name: string) => void;
   onSelectRealFile: (path: string) => void;
   onOpenFileDialog: () => void;
   onOpenFolderDialog: () => void;
+  onAddAgentProject: () => void;
   onToast: (message: string) => void;
-  onStartResize: (kind: ResizeKind, event: ReactPointerEvent) => void;
-  projectsExpanded: boolean;
-  onToggleProjects: () => void;
+  onOpenSettings: () => void;
   brightness: number;
   onBrightnessChange: (value: number) => void;
+  agentThreads: AgentThread[];
+  agentProjectRoots: string[];
+  activeThreadId: string | null;
+  agentAvailable: boolean;
+  agentProviderLabel: string;
+  onOpenAgentThread: (threadId: string) => void;
+  onNewAgentThread: (cwd?: string | null) => void;
+  onDeleteAgentThread: (threadId: string) => void;
+  onRenameAgentThread: (threadId: string, name: string) => void;
+  onPinAgentThread: (threadId: string, pinned: boolean) => void;
+  orchestrateSnapshot: OrchestrateSnapshot | null;
+  orchestrateSettings: OrchestrateSettings;
+  orchestrateProjectRoot: string;
+  orchestrateProjectName: string;
+  selectedOrchestrateRunId: string | null;
+  selectedOrchestrateWorkerId: string | null;
+  selectedOrchestrateBotId: string | null;
+  onSelectOrchestrateWorker: (runId: string, workerId: string) => void;
+  onSelectOrchestrateBot: (botId: string) => void;
+  onAddOrchestrateProject: () => void;
+  onSelectOrchestrateProject: (root: string) => void;
+  onOpenOrchestrateSurface: (surface: string, targetId?: string) => void;
+  leftCollapsed: boolean;
+  onToggleLeft: () => void;
 }
-
-const NAV_ITEMS: Array<{
-  label: string;
-  icon: "bot" | "nodes" | "code";
-  target: AppMode;
-  count?: string;
-}> = [
-  { label: "Agents", icon: "bot", target: "agent", count: "6" },
-  { label: "Fleet", icon: "nodes", target: "orchestrate", count: "3" },
-  { label: "Code", icon: "code", target: "code" },
-];
 
 const BRIGHTNESS_PRESETS = [
   { label: "Dim", value: 0.9 },
   { label: "Standard", value: 1 },
   { label: "Bright", value: 1.1 },
 ] as const;
-
-function NavIcon({ kind }: { kind: string }) {
-  switch (kind) {
-    case "bot":
-      return <BotIcon size={14} />;
-    case "nodes":
-      return <NodesIcon size={14} />;
-    case "code":
-      return <CodeIcon size={14} />;
-    default:
-      return <CodeIcon size={14} />;
-  }
-}
 
 function fileGlyphClass(kind: FileKind) {
   if (kind === "folder-open" || kind === "folder-closed") return "";
@@ -104,6 +122,7 @@ function DemoTrees({
   selectedFile: string | null;
   onSelectFile: (name: string) => void;
 }) {
+  const locale = useUiLocale();
   const [openFolders, setOpenFolders] = useState<Set<number>>(() => new Set(DEMO_FOLDER_OPEN_IDS));
   const query = search.trim().toLowerCase();
 
@@ -131,7 +150,7 @@ function DemoTrees({
   }, [openFolders, query]);
 
   if (visibleRows.length === 0) {
-    return <div className="tree-empty">No files match this view</div>;
+    return <div className="tree-empty">{tr(locale, "No files match this view")}</div>;
   }
 
   return (
@@ -209,6 +228,7 @@ function RealTree({
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [children, setChildren] = useState<Record<string, FileNode[]>>({});
+  const locale = useUiLocale();
   const [loading, setLoading] = useState<Set<string>>(new Set());
   const query = search.trim().toLowerCase();
 
@@ -300,9 +320,9 @@ function RealTree({
   if (!workspace) {
     return (
       <div className="tree-empty tree-empty-action">
-        <span>No folder open</span>
+        <span>{tr(locale, "No folder open")}</span>
         <button type="button" className="small-ghost-button" onClick={onOpenFolderDialog}>
-          Open folder
+          {tr(locale, "Open folder")}
         </button>
       </div>
     );
@@ -310,7 +330,7 @@ function RealTree({
 
   const rows = renderNodes(workspace.children, 0);
   if (rows.length === 0) {
-    return <div className="tree-empty">No files match this view</div>;
+    return <div className="tree-empty">{tr(locale, "No files match this view")}</div>;
   }
   return (
     <div className="tree-list" role="tree" aria-label="Workspace files">
@@ -319,111 +339,729 @@ function RealTree({
   );
 }
 
-function AgentsSection({ search }: { search: string }) {
+function normalizeCwd(cwd: string | null): string | null {
+  if (!cwd?.trim()) return null;
+  let value = cwd.trim();
+  if (value.startsWith("\\\\?\\")) value = value.slice(4);
+  if (value.startsWith("file://")) value = value.slice(7);
+  value = value.replace(/\\/g, "/").replace(/\/+$/, "");
+  return value || null;
+}
+
+function agentProjectName(cwd: string | null, fallback: string): string {
+  const normalized = normalizeCwd(cwd);
+  if (!normalized) return fallback;
+  const parts = normalized.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? fallback;
+}
+
+interface AgentProjectGroup {
+  key: string;
+  label: string;
+  cwd: string | null;
+  threads: AgentThread[];
+}
+
+function groupAgentThreads(
+  threads: AgentThread[],
+  projectRoots: string[],
+  workspaceName: string,
+): AgentProjectGroup[] {
+  const groups = new Map<string, AgentProjectGroup>();
+  const ensure = (cwd: string | null, fallback: string) => {
+    const cleanCwd = normalizeCwd(cwd);
+    const normalized = cleanCwd?.toLowerCase() ?? "";
+    const key = normalized || `fallback:${fallback.toLowerCase()}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: agentProjectName(cleanCwd, fallback),
+        cwd: cleanCwd,
+        threads: [],
+      };
+      groups.set(key, group);
+    }
+    return group;
+  };
+
+  const order = new Map<string, number>();
+  projectRoots.forEach((root, index) => {
+    const clean = normalizeCwd(root);
+    if (clean) order.set(clean.toLowerCase(), index);
+  });
+  for (const root of projectRoots) {
+    ensure(root, agentProjectName(root, workspaceName));
+  }
+  for (const thread of threads) {
+    const cwd = normalizeCwd(thread.cwd) ? thread.cwd : projectRoots[0] ?? null;
+    ensure(cwd, cwd ? agentProjectName(cwd, workspaceName) : workspaceName).threads.push(thread);
+  }
+  if (groups.size === 0) ensure(null, workspaceName || "Workspace");
+
+  return [...groups.values()].sort((a, b) => {
+    const ai = order.get(a.key) ?? Number.MAX_SAFE_INTEGER;
+    const bi = order.get(b.key) ?? Number.MAX_SAFE_INTEGER;
+    return ai - bi || a.label.localeCompare(b.label);
+  });
+}
+
+function AgentChatsSection({
+  search,
+  threads,
+  activeThreadId,
+  available,
+  providerLabel,
+  workspaceRoot,
+  workspaceName,
+  projectRoots,
+  onOpenThread,
+  onNewThread,
+  onDeleteThread,
+  onRenameThread,
+  onPinThread,
+  onAddProject,
+}: {
+  search: string;
+  threads: AgentThread[];
+  activeThreadId: string | null;
+  available: boolean;
+  providerLabel: string;
+  workspaceRoot: string | null;
+  workspaceName: string;
+  projectRoots: string[];
+  onOpenThread: (threadId: string) => void;
+  onNewThread: (cwd?: string | null) => void;
+  onDeleteThread: (threadId: string) => void;
+  onRenameThread: (threadId: string, name: string) => void;
+  onPinThread: (threadId: string, pinned: boolean) => void;
+  onAddProject: () => void;
+}) {
+  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() => new Set());
+  const [menu, setMenu] = useState<{
+    type: "thread" | "project";
+    id: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const locale = useUiLocale();
   const query = search.trim().toLowerCase();
-  const bots = query
-    ? AGENT_BOTS.filter(
-        (bot) =>
-          bot.name.toLowerCase().includes(query) || bot.subtitle.toLowerCase().includes(query),
-      )
-    : AGENT_BOTS;
+
+  const providerFiltered = useMemo(() => {
+    const seen = new Set<string>();
+    return threads.filter((thread) => {
+      if (seen.has(thread.id)) return false;
+      seen.add(thread.id);
+      const provider = (thread.provider ?? "").toLowerCase();
+      const active = providerLabel.toLowerCase().includes("claude") ? "claude" : "codex";
+      if (!provider) return true;
+      if (active === "claude") return provider.includes("claude") || provider.includes("anthropic");
+      return !provider.includes("claude") && !provider.includes("anthropic");
+    });
+  }, [providerLabel, threads]);
+
+  const groups = useMemo(() => {
+    const effectiveRoots = projectRoots.length > 0
+      ? projectRoots
+      : workspaceRoot
+        ? [workspaceRoot]
+        : [];
+    const allGroups = groupAgentThreads(providerFiltered, effectiveRoots, workspaceName);
+    if (!query) return allGroups;
+    return allGroups
+      .map((group) => {
+        const projectMatches =
+          group.label.toLowerCase().includes(query) ||
+          (group.cwd ?? "").toLowerCase().includes(query);
+        const matchingThreads = projectMatches
+          ? group.threads
+          : group.threads.filter(
+              (thread) =>
+                thread.title.toLowerCase().includes(query) ||
+                thread.preview.toLowerCase().includes(query),
+            );
+        return { ...group, threads: matchingThreads };
+      })
+      .filter(
+        (group) =>
+          group.threads.length > 0 ||
+          group.label.toLowerCase().includes(query) ||
+          (group.cwd ?? "").toLowerCase().includes(query),
+      );
+  }, [providerFiltered, projectRoots, query, workspaceName, workspaceRoot]);
+
+  const openThreadMenu = (event: ReactMouseEvent, thread: AgentThread) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({ type: "thread", id: thread.id, x: event.clientX, y: event.clientY });
+  };
+
+  const openProjectMenu = (event: ReactMouseEvent, group: AgentProjectGroup) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({ type: "project", id: group.key, x: event.clientX, y: event.clientY });
+  };
+
+  const toggleProject = (key: string) => {
+    setCollapsedProjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const renderThread = (thread: AgentThread) => {
+    const isActive = thread.id === activeThreadId;
+    return (
+      <div
+        key={thread.id}
+        className={`agent-thread-item ${isActive ? "is-selected" : ""}`}
+        onContextMenu={(event) => openThreadMenu(event, thread)}
+      >
+        <button
+          type="button"
+          className="agent-thread-main"
+          title={thread.title}
+          onClick={() => onOpenThread(thread.id)}
+        >
+          <span className="agent-thread-icon">
+            <ProviderIcon provider={providerLabel} size={17} plain />
+          </span>
+          <span className="agent-thread-copy">
+            <span className="agent-thread-title">
+              {thread.pinned && <i className="agent-thread-pin" aria-label="Pinned" />}
+              {renamingId === thread.id ? (
+                <input
+                  className="agent-thread-rename"
+                  autoFocus
+                  value={renameValue}
+                  onChange={(event) => setRenameValue(event.target.value)}
+                  onClick={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      const next = renameValue.trim();
+                      if (next) onRenameThread(thread.id, next);
+                      setRenamingId(null);
+                    } else if (event.key === "Escape") {
+                      setRenamingId(null);
+                    }
+                  }}
+                  onBlur={() => setRenamingId(null)}
+                />
+              ) : (
+                <span>{thread.title || "New chat"}</span>
+              )}
+            </span>
+            <span className="agent-thread-meta">
+              {thread.status === "running"
+                ? tr(locale, "Working")
+                : thread.status === "needs_you"
+                  ? tr(locale, "Needs you")
+                  : thread.preview || "workspace"}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="icon-button agent-thread-more"
+          aria-label={`Chat actions for ${thread.title}`}
+          aria-haspopup="menu"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+            setMenu({
+              type: "thread",
+              id: thread.id,
+              x: rect.right - 164,
+              y: rect.bottom + 4,
+            });
+          }}
+        >
+          <MoreIcon size={11} />
+        </button>
+      </div>
+    );
+  };
+
+  const menuThread = menu?.type === "thread" ? threads.find((thread) => thread.id === menu.id) ?? null : null;
+  const menuProject = menu?.type === "project" ? groups.find((group) => group.key === menu.id) ?? null : null;
+
   return (
-    <div className="agents-list">
-      {bots.map((bot, index) => (
-        <div key={bot.id} className="agent-block">
-          <button type="button" className={`agent-row ${index === 0 && !query ? "is-selected" : ""}`}>
-            <BotAvatar tone={bot.tone} size={27} dot={bot.dot} />
-            <span className="agent-main">
-              <span className="agent-name">{bot.name}</span>
-              <span className="agent-sub">{bot.subtitle}</span>
-            </span>
-            <span className="agent-meta">
-              {bot.time && <span>{bot.time}</span>}
-              {bot.tail && <span className={bot.tail.startsWith("↻") ? "agent-working" : ""}>{bot.tail}</span>}
-            </span>
-          </button>
-          {bot.children && !query && (
-            <div className="agent-children">
-              {bot.children.map((child) => (
-                <button key={child.label} type="button" className="agent-child">
-                  <i className={`agent-child-dot ${child.tone === "active" ? "is-active" : ""}`} />
-                  <span className="agent-child-label">{child.label}</span>
-                  <span className="agent-child-meta">{child.meta}</span>
-                </button>
-              ))}
-            </div>
-          )}
+    <div className="codex-agent-sidebar">
+      <div className="codex-projects-toolbar">
+        <span>{tr(locale, "Projects")}</span>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={tr(locale, "Add project")}
+          title={tr(locale, "Add project")}
+          onClick={onAddProject}
+        >
+          <PlusIcon size={12} />
+        </button>
+      </div>
+
+      {groups.length === 0 && (
+        <div className="codex-project-empty">
+          {available ? tr(locale, "No projects or chats match this view.") : `${providerLabel} ${tr(locale, "is unavailable. Check the local CLI.")}`}
         </div>
-      ))}
-      {bots.length === 0 && <div className="tree-empty">No agents match</div>}
+      )}
+
+      {groups.map((group) => {
+        const isCollapsed = collapsedProjects.has(group.key);
+        return (
+          <section
+            className={`codex-project-group ${isCollapsed ? "is-collapsed" : ""}`}
+            key={group.key}
+            onContextMenu={(event) => openProjectMenu(event, group)}
+          >
+            <div className="codex-project-head">
+              <button
+                type="button"
+                className="codex-project-toggle"
+                onClick={() => toggleProject(group.key)}
+                title={group.cwd ?? group.label}
+                aria-expanded={!isCollapsed}
+              >
+                <ChevronIcon size={9} down={!isCollapsed} />
+                <FolderTreeIcon open={!isCollapsed} size={14} />
+                <ProviderIcon provider={providerLabel} size={17} className="codex-project-provider" />
+                <span className="codex-project-name">{group.label}</span>
+              </button>
+              <span className="codex-project-count">{group.threads.length}</span>
+              <button
+                type="button"
+                className="icon-button codex-project-new-chat"
+                aria-label={`New chat in ${group.label}`}
+                title={tr(locale, "New chat in this project")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onNewThread(group.cwd);
+                }}
+              >
+                <PlusIcon size={11} />
+              </button>
+            </div>
+            {!isCollapsed && (
+              <div className="codex-project-threads">
+                {group.threads.length === 0 && (
+                  <div className="codex-project-empty">
+                    {available ? tr(locale, "No chats in this project yet.") : `${providerLabel} ${tr(locale, "unavailable")}`}
+                  </div>
+                )}
+                {group.threads.map(renderThread)}
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      <button type="button" className="codex-add-project" onClick={onAddProject}>
+        <PlusIcon size={12} />
+        <span>{tr(locale, "Add project")}</span>
+      </button>
+
+      {menu && (menuThread || menuProject) && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          ariaLabel={menuThread ? "Chat actions" : "Project actions"}
+        >
+          {menuThread && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  onOpenThread(menuThread.id);
+                }}
+              >
+                <span className="context-menu-icon"><ChatIcon size={13} /></span>
+                <span>{tr(locale, "Open chat")}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  setRenameValue(menuThread.title);
+                  setRenamingId(menuThread.id);
+                }}
+              >
+                <span className="context-menu-icon"><EditIcon size={13} /></span>
+                <span>{tr(locale, "Rename")}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  onPinThread(menuThread.id, !menuThread.pinned);
+                }}
+              >
+                <span className="context-menu-icon"><PinIcon size={13} /></span>
+                <span>{menuThread.pinned ? tr(locale, "Unpin from top") : tr(locale, "Pin to top")}</span>
+              </button>
+              {menuThread.cwd && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(null);
+                    void navigator.clipboard?.writeText(menuThread.cwd ?? "").catch(() => {});
+                  }}
+                >
+                  <span className="context-menu-icon"><CopyIcon size={13} /></span>
+                  <span>{tr(locale, "Copy project path")}</span>
+                </button>
+              )}
+              <span className="codex-context-separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="is-danger"
+                onClick={() => {
+                  setMenu(null);
+                  onDeleteThread(menuThread.id);
+                }}
+              >
+                <span className="context-menu-icon"><TrashIcon size={13} /></span>
+                <span>{tr(locale, "Delete chat")}</span>
+              </button>
+            </>
+          )}
+          {menuProject && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  onNewThread(menuProject.cwd);
+                }}
+              >
+                <span className="context-menu-icon"><ChatIcon size={13} /></span>
+                <span>{tr(locale, "New chat in project")}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  onAddProject();
+                }}
+              >
+                <span className="context-menu-icon"><PlusIcon size={13} /></span>
+                <span>{tr(locale, "Add / open project…")}</span>
+              </button>
+              {menuProject.cwd && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(null);
+                    void navigator.clipboard?.writeText(menuProject.cwd ?? "").catch(() => {});
+                  }}
+                >
+                  <span className="context-menu-icon"><CopyIcon size={13} /></span>
+                  <span>Copy project path</span>
+                </button>
+              )}
+            </>
+          )}
+        </ContextMenu>
+      )}
     </div>
   );
 }
 
 function FleetSection({
   search,
-  onOpenDemoFile,
+  snapshot,
+  settings,
+  projectRoot,
+  selectedRunId,
+  selectedWorkerId,
+  selectedBotId,
+  onSelectWorker,
+  onSelectBot,
+  onAddProject,
+  onSelectProject,
+  onOpenSurface,
 }: {
   search: string;
-  onOpenDemoFile: (name: string) => void;
+  snapshot: OrchestrateSnapshot | null;
+  settings: OrchestrateSettings;
+  projectRoot: string;
+  selectedRunId: string | null;
+  selectedWorkerId: string | null;
+  selectedBotId: string | null;
+  onSelectWorker: (runId: string, workerId: string) => void;
+  onSelectBot: (botId: string) => void;
+  onAddProject: () => void;
+  onSelectProject: (root: string) => void;
+  onOpenSurface: (surface: string, targetId?: string) => void;
 }) {
+  const locale = useUiLocale();
   const query = search.trim().toLowerCase();
-  const workers = query
-    ? ORCHESTRATE_WORKERS.filter(
-        (worker) =>
-          worker.name.toLowerCase().includes(query) ||
-          worker.branch.toLowerCase().includes(query) ||
-          worker.status.toLowerCase().includes(query),
-      )
-    : ORCHESTRATE_WORKERS;
+  const activeRun: OrchestrateRun | null =
+    snapshot?.runs.find((run) => run.id === selectedRunId) ??
+    snapshot?.runs.find((run) => run.id === snapshot.activeRunId) ??
+    snapshot?.runs[0] ??
+    null;
+  const workers = (activeRun?.workers ?? [])
+    .map((worker) => ({
+      id: worker.id,
+      name: worker.name,
+      provider: worker.provider,
+      model: worker.model,
+      status: worker.status,
+      branch: worker.branch,
+      note: worker.summary || `+${worker.additions} −${worker.deletions}`,
+      active: worker.id === selectedWorkerId || worker.status === "running",
+      needs: worker.status === "needs_you",
+    }))
+    .filter(
+    (worker) =>
+      !query ||
+      worker.name.toLowerCase().includes(query) ||
+      worker.branch.toLowerCase().includes(query) ||
+      worker.status.toLowerCase().includes(query) ||
+      agentProviderCompactLabel(worker.provider).toLowerCase().includes(query) ||
+      agentProviderLabel(worker.provider).toLowerCase().includes(query),
+  );
+  const linkedFiles = (() => {
+    const byFile = new Map<string, { file: string; name: string; owner: string; worktreeId?: string }>();
+    for (const worker of activeRun?.workers ?? []) {
+      for (const item of worker.transcript) {
+        if (item.kind !== "fileChange") continue;
+        for (const change of item.changes) {
+          byFile.set(change.path, {
+            file: change.path,
+            name: change.path.split(/[\\/]/).pop() || change.path,
+            owner: worker.id,
+            worktreeId: snapshot?.worktrees.find(
+              (worktree) => worktree.runId === activeRun?.id && worktree.workerId === worker.id,
+            )?.id,
+          });
+        }
+      }
+    }
+    return [...byFile.values()].slice(0, 5);
+  })();
+  const bots = settings.bots.filter(
+    (bot) =>
+      !query ||
+      bot.name.toLowerCase().includes(query) ||
+      bot.purpose.toLowerCase().includes(query),
+  );
+  const projects = settings.projectRoots.filter(
+    (root) =>
+      !query ||
+      root.toLowerCase().includes(query) ||
+      projectDisplayName(root).toLowerCase().includes(query),
+  );
+  const doneSteps = activeRun?.plan.filter((step) => step.status === "done").length ?? 0;
+  const totalSteps = activeRun?.plan.length ?? 0;
+  const progress = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+  const workerTone = (status: string, needs: boolean) => {
+    if (needs || status === "needs_you") return "amber";
+    if (status === "running" || status === "active") return "accent";
+    if (status === "done") return "mint";
+    return "muted";
+  };
   return (
     <div className="fleet-list">
-      <div className="fleet-lead-card">
+      <div className="fleet-subhead">
+        <span>{tr(locale, "Projects")}</span>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={tr(locale, "Add project")}
+          title={tr(locale, "Add project")}
+          onClick={onAddProject}
+        >
+          <PlusIcon size={11} />
+        </button>
+      </div>
+      <div className="fleet-projects">
+        {projects.map((root) => {
+          const active = projectPathKey(root) === projectPathKey(projectRoot);
+          return (
+            <button
+              type="button"
+              key={root}
+              className={`fleet-project-row ${active ? "is-active" : ""}`}
+              title={root}
+              onClick={() => onSelectProject(root)}
+            >
+              <FolderTreeIcon size={14} />
+              <span>
+                <strong>{projectDisplayName(root)}</strong>
+                <em>{root}</em>
+              </span>
+              {active && <CheckIcon size={11} />}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="fleet-add-project" onClick={onAddProject}>
+        <PlusIcon size={11} />
+        {tr(locale, "Add project")}
+      </button>
+      <div className="fleet-subhead">
+        <span>{tr(locale, "Bots")}</span>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={tr(locale, "New bot")}
+          title={tr(locale, "New bot")}
+          onClick={() => onOpenSurface("bots", "new")}
+        >
+          <PlusIcon size={11} />
+        </button>
+      </div>
+      <div className="fleet-bots">
+        {bots.map((bot) => {
+          const items = snapshot?.botItems.filter((item) => item.botId === bot.id) ?? [];
+          const working = items.filter((item) => item.status === "running").length;
+          const waiting = items.filter((item) => item.status === "needs_you").length;
+          return (
+            <button
+              type="button"
+              key={bot.id}
+              className={`fleet-bot-row ${bot.id === selectedBotId ? "is-active" : ""}`}
+              onClick={() => {
+                onSelectBot(bot.id);
+                onOpenSurface("bots", bot.id);
+              }}
+            >
+              <BotAvatar tone={(bot.avatarTone as "lead" | "scout") || "lead"} size={20} />
+              <span className="fleet-bot-copy">
+                <strong>{bot.name}</strong>
+                <em>{bot.purpose || tr(locale, "No purpose yet")}</em>
+              </span>
+              <ProviderIcon provider={bot.provider} size={16} plain />
+              {(working > 0 || waiting > 0) && (
+                <span className={`fleet-bot-count ${waiting ? "is-warn" : ""}`}>
+                  {waiting
+                    ? trf(locale, "{count} needs you", { count: waiting })
+                    : trf(locale, "{count} working", { count: working })}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="fleet-subhead fleet-subhead-lead">
+        <span>{tr(locale, "Fleet")}</span>
+        <span>{trf(locale, "{count} workers", { count: workers.length })}</span>
+      </div>
+      <button
+        type="button"
+        className="fleet-lead-card"
+        onClick={() => onOpenSurface("fleet")}
+      >
         <div className="fleet-lead-top">
           <BotAvatar tone="lead" size={21} />
           <span className="fleet-lead-name">Lumina Lead</span>
-          <span className="fleet-running">Running</span>
+          <span className="fleet-running">
+            {!activeRun
+              ? tr(locale, "Idle")
+              : activeRun.status === "paused"
+                ? tr(locale, "Paused")
+                : activeRun.status === "completed"
+                  ? tr(locale, "Done")
+                  : activeRun.status === "failed"
+                    ? tr(locale, "Stopped")
+                    : activeRun.status === "needs_you"
+                      ? tr(locale, "Needs you")
+                      : tr(locale, "Running")}
+          </span>
         </div>
-        <div className="fleet-lead-task">Fix expired session handling</div>
+        <div className="fleet-lead-task">{activeRun?.title ?? tr(locale, "No active run")}</div>
         <div className="fleet-progress">
-          <i style={{ width: "50%" }} />
+          <i style={{ width: `${progress}%` }} />
         </div>
-      </div>
-      {workers.map((worker) => (
-        <div
-          key={worker.id}
-          className={`fleet-worker ${worker.active ? "is-active" : ""} ${worker.needs ? "needs-you" : ""}`}
-        >
-          <div className="fleet-worker-top">
-            <span className="fleet-worker-id">{worker.id}</span>
-            <span className="fleet-worker-name">{worker.name}</span>
-            <span className={`fleet-worker-status status-${worker.tone}`}>{worker.status}</span>
-          </div>
-          <div className="fleet-worker-sub">
-            {worker.branch} · {worker.note}
-          </div>
-        </div>
-      ))}
-      <button type="button" className="fleet-add-worker">
-        <PlusIcon size={11} />
-        Add worker
       </button>
+      <div className="fleet-workers">
+        {workers.map((worker) => {
+          const { status, branch, note, active, needs, provider, model } = worker;
+          const agentLabel = agentProviderCompactLabel(provider);
+          const agentTitle = model
+            ? `${agentProviderLabel(provider)} · ${model}`
+            : agentProviderLabel(provider);
+          return (
+            <button
+              type="button"
+              key={worker.id}
+              className={`fleet-worker ${active ? "is-active" : ""} ${needs ? "needs-you" : ""}`}
+              onClick={() => {
+                if (activeRun) {
+                  onSelectWorker(activeRun.id, worker.id);
+                  onOpenSurface("chat", worker.id);
+                }
+              }}
+            >
+              <div className="fleet-worker-top">
+                <span className="fleet-worker-id">{worker.id}</span>
+                <span className="fleet-worker-name">{tr(locale, worker.name)}</span>
+                <span className="fleet-worker-agent" title={agentTitle}>
+                  <ProviderIcon provider={provider} size={13} plain />
+                  <span>{agentLabel}</span>
+                </span>
+                <span className={`fleet-worker-status status-${workerTone(status, needs)}`}>
+                  {tr(locale, status)}
+                </span>
+              </div>
+              <div className="fleet-worker-sub">
+                {branch} · {note}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {activeRun && (
+        <button
+          type="button"
+          className="fleet-add-worker"
+          onClick={() => onOpenSurface("fleet", "add-worker")}
+        >
+          <PlusIcon size={11} />
+          {tr(locale, "Add worker")}
+        </button>
+      )}
       <div className="fleet-linked">
         <div className="fleet-linked-head">
-          <span>Linked files</span>
-          <span className="fleet-linked-count">Flow 3</span>
+          <span>{tr(locale, "Linked files")}</span>
+          <span className="fleet-linked-count">{linkedFiles.length}</span>
         </div>
-        {[
-          ["auth.controller.ts", "W1"],
-          ["session.ts", "W1"],
-          ["auth.test.ts", "W2"],
-        ].map(([file, owner]) => (
-          <button key={file} type="button" className="fleet-file-row" onClick={() => onOpenDemoFile(file)}>
-            <FileGlyph name={file} />
-            <span>{file}</span>
-            <em>{owner}</em>
+        {linkedFiles.map((item) => (
+          <button
+            key={item.file}
+            type="button"
+            className="fleet-file-row"
+            title={item.file}
+            onClick={() => onOpenSurface("review", item.worktreeId)}
+          >
+            <FileGlyph name={item.name} />
+            <span className="fleet-file-name">{item.name}</span>
+            <em>{item.owner}</em>
           </button>
         ))}
+        {linkedFiles.length === 0 && (
+          <div className="fleet-file-row fleet-file-empty">
+            <span>{tr(locale, "No file changes reported yet")}</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -431,65 +1069,89 @@ function FleetSection({
 
 export const Sidebar = memo(function Sidebar({
   mode,
-  onModeChange,
   search,
   onSearchChange,
   demoMode,
   workspace,
+  workspaceName,
   selectedDemoFile,
   selectedRealPath,
   onSelectDemoFile,
   onSelectRealFile,
   onOpenFileDialog,
   onOpenFolderDialog,
+  onAddAgentProject,
   onToast,
-  onStartResize,
-  projectsExpanded,
-  onToggleProjects,
+  onOpenSettings,
   brightness,
   onBrightnessChange,
+  agentThreads,
+  agentProjectRoots,
+  activeThreadId,
+  agentAvailable,
+  agentProviderLabel,
+  onOpenAgentThread,
+  onNewAgentThread,
+  onDeleteAgentThread,
+  onRenameAgentThread,
+  onPinAgentThread,
+  orchestrateSnapshot,
+  orchestrateSettings,
+  orchestrateProjectRoot,
+  orchestrateProjectName,
+  selectedOrchestrateRunId,
+  selectedOrchestrateWorkerId,
+  selectedOrchestrateBotId,
+  onSelectOrchestrateWorker,
+  onSelectOrchestrateBot,
+  onAddOrchestrateProject,
+  onSelectOrchestrateProject,
+  onOpenOrchestrateSurface,
+  leftCollapsed,
+  onToggleLeft,
 }: SidebarProps) {
+  const locale = useUiLocale();
   const [brightnessOpen, setBrightnessOpen] = useState(false);
   const brightnessControlRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!brightnessOpen) return;
-    const close = (event: PointerEvent) => {
-      if (!brightnessControlRef.current?.contains(event.target as Node)) setBrightnessOpen(false);
-    };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, [brightnessOpen]);
 
   useEffect(() => {
     setBrightnessOpen(false);
   }, [mode]);
 
-  const workspaceLabel = demoMode
-    ? "Aurora / main"
-    : workspace
-      ? `${workspace.name} / main`
-      : "No folder open";
+  const workspaceLabel =
+    mode === "orchestrate"
+      ? orchestrateProjectName
+        ? `${orchestrateProjectName} / main`
+        : tr(locale, "No project")
+      : demoMode
+        ? "Aurora / main"
+        : workspace
+          ? `${workspace.name} / main`
+          : tr(locale, "No folder open");
 
   const contextText =
     mode === "code"
       ? workspace
         ? `${workspace.name} · main`
         : demoMode
-          ? "Folder · main"
-          : "Folder · none"
+          ? tr(locale, "Folder · main")
+          : tr(locale, "Folder · none")
       : mode === "agent"
-        ? "Scout · Folder"
-        : "Fleet · 3 worktrees";
-
-  const startWindowDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("button")) return;
-    void windowControl("drag");
-  };
+        ? trf(locale, "{count} chats · {provider}", {
+            count: agentThreads.length,
+            provider: agentProviderLabel,
+          })
+        : trf(locale, "Fleet · {count} worktrees", {
+            count: orchestrateSnapshot?.worktrees.length ?? 0,
+          });
 
   return (
-    <aside className="sidebar" aria-label="Lumina sidebar">
-      <div className="side-header" onMouseDown={startWindowDrag}>
+    <aside className={`sidebar ${mode === "agent" ? "is-agent-mode" : ""}`} aria-label="Lumina sidebar" data-mode={mode}>
+      <div
+        className="side-header"
+        onMouseDown={startWindowDrag}
+        onDoubleClick={toggleMaximizeFromTitlebar}
+      >
         <div className="traffic-lights" aria-label="Window controls">
           <button
             type="button"
@@ -511,209 +1173,197 @@ export const Sidebar = memo(function Sidebar({
           />
         </div>
         <span className="brand">Lumina</span>
-        <button type="button" className="icon-button panel-toggle" aria-label="Toggle panel" onMouseDown={(e) => e.stopPropagation()} onClick={() => onToast("Sidebar layout is locked to the LUMINA reference")}>
-          <PanelIcon size={15} />
-        </button>
-      </div>
-
-      <label className="search-box">
-        <SearchIcon size={12} />
-        <input
-          id="lumina-search-input"
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search"
-          spellCheck={false}
-          autoComplete="off"
-        />
-        <kbd>⌘K</kbd>
-      </label>
-
-      <nav className="nav-list" aria-label="Primary navigation">
-        {NAV_ITEMS.map((item) => {
-          const active = item.target === mode;
-          return (
-            <button
-              key={item.label}
-              type="button"
-              className={`nav-row ${active ? "is-active" : ""}`}
-              aria-current={active ? "page" : undefined}
-              onClick={() => onModeChange(item.target)}
-            >
-              <NavIcon kind={item.icon} />
-              <span>{item.label}</span>
-              {item.count && <em>{item.count}</em>}
-            </button>
-          );
-        })}
-      </nav>
-
-      <section className="side-section">
-        <div className="section-head">
-          {mode === "code" && (
-            <>
-              <span className="section-title">Files</span>
-              <span className="section-workspace">{workspaceLabel}</span>
-              <div className="section-actions">
-                <button type="button" className="icon-button" aria-label="Open file" onClick={onOpenFileDialog}>
-                  <PlusIcon size={11} />
-                </button>
-                <button type="button" className="icon-button" aria-label="More file actions" onClick={() => onToast("File actions: Ctrl+O open file, Ctrl+Shift+O open folder")}>
-                  <MoreIcon size={11} />
-                </button>
-              </div>
-            </>
-          )}
-          {mode === "agent" && (
-            <>
-              <span className="section-title">Agents</span>
-              <div className="section-actions">
-                <button type="button" className="icon-button" aria-label="Focus agent search" onClick={() => document.getElementById("lumina-search-input")?.focus()}>
-                  <SearchIcon size={11} />
-                </button>
-                <button type="button" className="icon-button" aria-label="Filter agents" onClick={() => onToast("Agents are filtered by priority")}>
-                  <FilterIcon size={11} />
-                </button>
-                <button type="button" className="icon-button" aria-label="New agent" onClick={() => onToast("Agent creation is coming through the plugin host")}>
-                  <PlusIcon size={11} />
-                </button>
-              </div>
-            </>
-          )}
-          {mode === "orchestrate" && (
-            <>
-              <span className="section-title">Fleet</span>
-              <span className="section-workspace">Aurora / main</span>
-              <div className="section-actions">
-                <button type="button" className="icon-button" aria-label="Add worker" onClick={() => onToast("Worker slots are ready for the next orchestration task")}>
-                  <PlusIcon size={11} />
-                </button>
-                <button type="button" className="icon-button" aria-label="More fleet actions" onClick={() => onToast("Fleet actions: Pause all, Review plan")}>
-                  <MoreIcon size={11} />
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-        <div className="section-body">
-          {mode === "code" &&
-            (demoMode ? (
-              <DemoTrees search={search} selectedFile={selectedDemoFile} onSelectFile={onSelectDemoFile} />
-            ) : (
-              <RealTree
-                workspace={workspace}
-                search={search}
-                selectedPath={selectedRealPath}
-                onSelectFile={onSelectRealFile}
-                onOpenFolderDialog={onOpenFolderDialog}
-              />
-            ))}
-          {mode === "agent" && <AgentsSection search={search} />}
-          {mode === "orchestrate" && (
-            <FleetSection
-              search={search}
-              onOpenDemoFile={(name) => {
-                onSelectDemoFile(name);
-                onModeChange("code");
-              }}
-            />
-          )}
-        </div>
-      </section>
-
-      <section className="projects-section">
-        <ResizeHandle
-          kind="projects"
-          direction="vertical"
-          onStart={onStartResize}
-          title="Resize Projects section"
-        />
-        <button type="button" className="projects-header" onClick={onToggleProjects}>
-          <ChevronIcon size={10} down={projectsExpanded} />
-          <span>Projects</span>
-          <div className="projects-actions">
-            <SlidersIcon size={12} />
-            <PlusIcon size={12} />
-          </div>
-        </button>
-        {projectsExpanded && (
-          <div className="projects-list">
-            {[
-              ["Aurora", "main"],
-              ["Aurora Docs", "docs/v4"],
-              ["API Sandbox", "sandbox"],
-            ].map(([name, branch]) => (
-              <button key={name} type="button" className="project-row">
-                <span className="project-dot" />
-                <span className="project-name">{name}</span>
-                <span className="project-branch">{branch}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <footer className="side-footer">
-        <div className="side-footer-left">
+        <div className="side-header-actions">
           <button
             type="button"
-            className="icon-button"
-            aria-label="Settings"
-            title="Settings"
-            onClick={() => onToast("Settings are stored by the Rust core")}
+            className={`icon-button sidebar-toggle ${leftCollapsed ? "is-active" : ""}`}
+            aria-label={leftCollapsed ? "Expand left sidebar" : "Collapse left sidebar"}
+            title={leftCollapsed ? "Expand left sidebar" : "Collapse left sidebar"}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={onToggleLeft}
           >
-            <GearIcon size={14} />
+            <PanelIcon size={15} />
           </button>
-          <div className="brightness-control" ref={brightnessControlRef}>
-            <button
-              type="button"
-              className={`icon-button ${brightnessOpen ? "is-active" : ""}`}
-              aria-label="Brightness settings"
-              title="Brightness settings"
-              aria-haspopup="menu"
-              aria-expanded={brightnessOpen}
-              onClick={() => setBrightnessOpen((open) => !open)}
-            >
-              <SunIcon size={14} />
-            </button>
-            {brightnessOpen && (
-              <div className="brightness-menu" role="menu" aria-label="Brightness settings">
-                <div className="brightness-menu-head">
-                  <span>Brightness</span>
-                  <strong>{Math.round(brightness * 100)}%</strong>
-                </div>
-                <input
-                  className="brightness-slider"
-                  type="range"
-                  min="80"
-                  max="120"
-                  step="1"
-                  value={Math.round(brightness * 100)}
-                  aria-label="Brightness"
-                  onChange={(event) => onBrightnessChange(Number(event.target.value) / 100)}
-                />
-                <div className="brightness-presets">
-                  {BRIGHTNESS_PRESETS.map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      className={Math.abs(brightness - preset.value) < 0.021 ? "is-active" : ""}
-                      onClick={() => onBrightnessChange(preset.value)}
-                    >
-                      {preset.label}
+        </div>
+      </div>
+
+      {!leftCollapsed && (
+        <>
+          <label className="search-box">
+            <SearchIcon size={12} />
+            <input
+              id="lumina-search-input"
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder={mode === "agent" ? tr(locale, "Search chats") : tr(locale, "Search")}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <kbd>⌘K</kbd>
+          </label>
+
+          <section className="side-section">
+            <div className="section-head">
+              {mode === "code" && (
+                <>
+                  <span className="section-title">{tr(locale, "Files")}</span>
+                  <span className="section-workspace">{workspaceLabel}</span>
+                  <div className="section-actions">
+                    <button type="button" className="icon-button" aria-label={tr(locale, "Open file")} title={tr(locale, "Open file")} onClick={onOpenFileDialog}>
+                      <PlusIcon size={11} />
                     </button>
+                    <button type="button" className="icon-button" aria-label={tr(locale, "Open folder")} title={tr(locale, "Open folder")} onClick={onOpenFolderDialog}>
+                      <FolderTreeIcon open size={12} />
+                    </button>
+                    <button type="button" className="icon-button" aria-label={tr(locale, "More file actions")} onClick={() => onToast("File actions: Ctrl+O open file, Ctrl+Shift+O open folder")}>
+                      <MoreIcon size={11} />
+                    </button>
+                  </div>
+                </>
+              )}
+              {mode === "orchestrate" && (
+                <>
+                  <span className="section-title">{tr(locale, "Fleet")}</span>
+                  <span className="section-workspace">{workspaceLabel}</span>
+                  <div className="section-actions">
+                    <button type="button" className="icon-button" aria-label={tr(locale, "Add worker")} onClick={() => onOpenOrchestrateSurface("fleet", "add-worker")}>
+                      <PlusIcon size={11} />
+                    </button>
+                    <button type="button" className="icon-button" aria-label={tr(locale, "More fleet actions")} onClick={() => onOpenOrchestrateSurface("worktrees")}>
+                      <MoreIcon size={11} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            {mode !== "agent" && (
+              <div className="section-body">
+                {mode === "code" &&
+                  (demoMode ? (
+                    <DemoTrees search={search} selectedFile={selectedDemoFile} onSelectFile={onSelectDemoFile} />
+                  ) : (
+                    <RealTree
+                      workspace={workspace}
+                      search={search}
+                      selectedPath={selectedRealPath}
+                      onSelectFile={onSelectRealFile}
+                      onOpenFolderDialog={onOpenFolderDialog}
+                    />
                   ))}
-                </div>
+                {mode === "orchestrate" && (
+                  <FleetSection
+                    search={search}
+                    snapshot={orchestrateSnapshot}
+                    settings={orchestrateSettings}
+                    projectRoot={orchestrateProjectRoot}
+                    selectedRunId={selectedOrchestrateRunId}
+                    selectedWorkerId={selectedOrchestrateWorkerId}
+                    selectedBotId={selectedOrchestrateBotId}
+                    onSelectWorker={onSelectOrchestrateWorker}
+                    onSelectBot={onSelectOrchestrateBot}
+                    onAddProject={onAddOrchestrateProject}
+                    onSelectProject={onSelectOrchestrateProject}
+                    onOpenSurface={onOpenOrchestrateSurface}
+                  />
+                )}
               </div>
             )}
-          </div>
-        </div>
-        <div className="side-footer-right">
-          <SoundBarsIcon size={13} />
-          <span>{contextText}</span>
-        </div>
-      </footer>
+            {mode === "agent" && (
+              <div className="section-body">
+                <AgentChatsSection
+                  search={search}
+                  threads={agentThreads}
+                  activeThreadId={activeThreadId}
+                  available={agentAvailable}
+                  providerLabel={agentProviderLabel}
+                  workspaceRoot={workspace?.root ?? null}
+                  workspaceName={workspace?.name ?? workspaceName}
+                  projectRoots={agentProjectRoots}
+                  onOpenThread={onOpenAgentThread}
+                  onNewThread={onNewAgentThread}
+                  onDeleteThread={onDeleteAgentThread}
+                  onRenameThread={onRenameAgentThread}
+                  onPinThread={onPinAgentThread}
+                  onAddProject={onAddAgentProject}
+                />
+              </div>
+            )}
+          </section>
+
+          <footer className="side-footer">
+            <div className="side-footer-left">
+              <button
+                type="button"
+                className="icon-button"
+                data-sidebar-action="settings"
+                aria-label={tr(locale, "Settings")}
+                title={tr(locale, "Settings")}
+                onClick={onOpenSettings}
+              >
+                <GearIcon size={14} />
+              </button>
+              <div className="brightness-control" ref={brightnessControlRef}>
+                <button
+                  type="button"
+                  className={`icon-button ${brightnessOpen ? "is-active" : ""}`}
+                  aria-label={tr(locale, "Brightness settings")}
+                  title={tr(locale, "Brightness settings")}
+                  aria-haspopup="menu"
+                  aria-expanded={brightnessOpen}
+                  onClick={() => setBrightnessOpen((open) => !open)}
+                >
+                  <SunIcon size={14} />
+                </button>
+                <FloatingPopover
+                  open={brightnessOpen}
+                  anchorRef={brightnessControlRef}
+                  onDismiss={() => setBrightnessOpen(false)}
+                  placement="top-start"
+                  offset={8}
+                  className="brightness-menu"
+                  role="menu"
+                  ariaLabel={tr(locale, "Brightness settings")}
+                >
+                  <div className="brightness-menu-head">
+                    <span>{tr(locale, "Brightness")}</span>
+                    <strong>{Math.round(brightness * 100)}%</strong>
+                  </div>
+                  <input
+                    className="brightness-slider"
+                    data-slider="brightness"
+                    type="range"
+                    min="80"
+                    max="120"
+                    step="1"
+                    value={Math.round(brightness * 100)}
+                    aria-label="Brightness"
+                    style={{
+                      ["--fill" as string]: `${Math.max(0, Math.min(100, ((Math.round(brightness * 100) - 80) / 40) * 100))}%`,
+                    }}
+                    onChange={(event) => onBrightnessChange(Number(event.target.value) / 100)}
+                  />
+                  <div className="brightness-presets">
+                    {BRIGHTNESS_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        className={Math.abs(brightness - preset.value) < 0.021 ? "is-active" : ""}
+                        onClick={() => onBrightnessChange(preset.value)}
+                      >
+                        {tr(locale, preset.label)}
+                      </button>
+                    ))}
+                  </div>
+                </FloatingPopover>
+              </div>
+            </div>
+            <div className="side-footer-right">
+              <SoundBarsIcon size={13} />
+              <span>{contextText}</span>
+            </div>
+          </footer>
+        </>
+      )}
     </aside>
   );
 });
-

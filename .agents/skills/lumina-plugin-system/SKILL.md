@@ -75,6 +75,8 @@ Supported contribution points must cover: commands, menus/keybindings, settings,
 7. Cancel/timeout requests, enforce queue limits, isolate crashes, and dispose on workspace close or plugin disable.
 8. Support hot reload in development mode only; production uses signed/reproducible bundles.
 
+Plugin roots are classified for Settings → Plugins: `default` plugins are bundled in Tauri `resource_dir/plugins` (with repository `plugins/` fallback in development); `custom` plugins live under app-data `plugins/` and can be validated/copied from a developer folder or removed; `official` plugins reserve app-data `official-plugins/` for future signed registry downloads and must not present fake install controls before the service exists.
+
 Never block the UI thread (Tauri or legacy egui) on plugin I/O. Use async/background workers, bounded channels, cancellation, and explicit timeouts.
 
 ## Engine and scripting adapters

@@ -2,7 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use lumina_core::Core;
-use lumina_protocol::{BootstrapResponse, CoreError, CoreRequest, CoreResponse, TerminalEvent};
+use lumina_protocol::{
+    AgentEvent, BootstrapResponse, CoreError, CoreRequest, CoreResponse, DebugEvent,
+    OrchestrateEvent, TerminalEvent, TerminalSessionEvent,
+};
 use tauri::{Emitter, Manager, State};
 
 struct AppState {
@@ -53,12 +56,28 @@ async fn core_request(
         .map_err(|e| CoreError::new("taskJoin", e.to_string()))?
 }
 
+fn user_facing_path_string(path: PathBuf) -> String {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{rest}");
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return rest.to_string();
+        }
+    }
+    path.to_string_lossy().into_owned()
+}
+
 #[tauri::command]
-async fn host_pick_file() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| {
+async fn host_pick_file(window: tauri::WebviewWindow) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
         rfd::FileDialog::new()
+            .set_title("Open File")
+            .set_parent(&window)
             .pick_file()
-            .map(|path| path.to_string_lossy().into_owned())
+            .map(user_facing_path_string)
     })
     .await
     .ok()
@@ -66,11 +85,13 @@ async fn host_pick_file() -> Option<String> {
 }
 
 #[tauri::command]
-async fn host_pick_folder() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| {
+async fn host_pick_folder(window: tauri::WebviewWindow) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
         rfd::FileDialog::new()
+            .set_title("Open Project Folder")
+            .set_parent(&window)
             .pick_folder()
-            .map(|path| path.to_string_lossy().into_owned())
+            .map(user_facing_path_string)
     })
     .await
     .ok()
@@ -85,18 +106,21 @@ struct SaveDialogRequest {
 }
 
 #[tauri::command]
-async fn host_save_file(request: SaveDialogRequest) -> Option<String> {
+async fn host_save_file(
+    window: tauri::WebviewWindow,
+    request: SaveDialogRequest,
+) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut dialog = rfd::FileDialog::new();
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Save File")
+            .set_parent(&window);
         if let Some(name) = request.default_name {
             dialog = dialog.set_file_name(name);
         }
         if let Some(dir) = request.directory {
             dialog = dialog.set_directory(dir);
         }
-        dialog
-            .save_file()
-            .map(|path| path.to_string_lossy().into_owned())
+        dialog.save_file().map(user_facing_path_string)
     })
     .await
     .ok()
@@ -108,10 +132,9 @@ fn initial_path_from_args() -> Option<String> {
         .skip(1)
         .find(|arg| !arg.starts_with('-') && PathBuf::from(arg).exists())
         .map(|arg| {
-            std::fs::canonicalize(&arg)
-                .unwrap_or_else(|_| PathBuf::from(&arg))
-                .to_string_lossy()
-                .into_owned()
+            user_facing_path_string(
+                std::fs::canonicalize(&arg).unwrap_or_else(|_| PathBuf::from(&arg)),
+            )
         })
 }
 
@@ -143,8 +166,37 @@ pub fn run() {
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("lumina-agent-ide"));
             let settings_path = data_dir.join("settings.json");
+            let bundled_plugins = app
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|dir| dir.join("plugins"));
+            let custom_plugins = Some(data_dir.join("plugins"));
+            let official_plugins = Some(data_dir.join("official-plugins"));
+            let core = Arc::new(Core::with_plugin_dirs(
+                settings_path,
+                bundled_plugins,
+                custom_plugins,
+                official_plugins,
+            ));
+            let agent_app = app.handle().clone();
+            core.set_agent_sink(Arc::new(move |event: AgentEvent| {
+                let _ = agent_app.emit("lumina://agent", event);
+            }));
+            let orchestrate_app = app.handle().clone();
+            core.set_orchestrate_sink(Arc::new(move |event: OrchestrateEvent| {
+                let _ = orchestrate_app.emit("lumina://orchestrate", event);
+            }));
+            let debug_app = app.handle().clone();
+            core.set_debug_sink(Arc::new(move |event: DebugEvent| {
+                let _ = debug_app.emit("lumina://debug", event);
+            }));
+            let terminal_app = app.handle().clone();
+            core.set_terminal_sink(Arc::new(move |event: TerminalSessionEvent| {
+                let _ = terminal_app.emit("lumina://terminal-session", event);
+            }));
             app.manage(AppState {
-                core: Arc::new(Core::new(settings_path)),
+                core,
                 bootstrap: bootstrap_data.clone(),
             });
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LUMINA Settings — Design</title>
+    <link rel="stylesheet" href="./settings.css" />
+  </head>
+  <body>
+    <div class="settings-window" id="settings-window" data-page="general">
+      <aside class="rail" aria-label="Settings navigation">
+        <header class="rail-head">
+          <div class="traffic" aria-hidden="true">
+            <i class="tl-red"></i><i class="tl-yellow"></i><i class="tl-green"></i>
+          </div>
+          <div class="brand">Lumina</div>
+          <span class="rail-badge">Settings</span>
+        </header>
+
+        <div class="rail-search">
+          <span class="rail-search-icon" id="rail-search-icon"></span>
+          <input
+            id="rail-search"
+            type="text"
+            placeholder="Search settings"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Search settings"
+          />
+          <kbd class="keycap">Ctrl K</kbd>
+        </div>
+
+        <nav class="rail-nav" id="rail-nav" aria-label="Settings sections"></nav>
+
+        <div class="rail-bottom">
+          <div class="workspace-chip">
+            <div class="ws-tile">A</div>
+            <div class="ws-copy">
+              <div class="ws-name">Aurora</div>
+              <div class="ws-sub">main · Aurora / web</div>
+            </div>
+            <span class="ws-caret" id="ws-caret"></span>
+          </div>
+          <div class="rail-status">
+            <span class="save-state"><span class="save-icon" id="save-icon"></span>All changes saved</span>
+            <span class="rail-version">v0.1.0</span>
+          </div>
+          <button type="button" class="back-workspace" data-action="back">
+            <span class="back-icon" id="back-icon"></span>
+            <span>Back to workspace</span>
+            <kbd class="keycap">Esc</kbd>
+          </button>
+        </div>
+      </aside>
+
+      <section class="surface">
+        <header class="surface-top">
+          <div class="crumbs">
+            <span class="crumb-root">Settings</span>
+            <span class="crumb-sep" id="crumb-sep"></span>
+            <span class="crumb-current" id="crumb-current">General</span>
+          </div>
+          <div class="surface-actions">
+            <span class="instant-note"><span class="instant-dot"></span>Changes apply instantly</span>
+            <button type="button" class="btn ghost" data-action="reset">Reset page</button>
+            <button type="button" class="btn primary" data-action="done">Done</button>
+          </div>
+        </header>
+
+        <div class="page-scroll" id="page-scroll">
+          <main class="page" id="page"></main>
+        </div>
+      </section>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script src="./settings.js"></script>
+  </body>
+</html>

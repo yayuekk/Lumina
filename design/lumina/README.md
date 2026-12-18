@@ -14,7 +14,10 @@
 
 - `lumina-tauri-code.png`：`LUMINA_MODE=code` 的真实 Tauri 2 WebView2 截图。
 - `lumina-tauri-agent.png`：`LUMINA_MODE=agent` 的真实 Tauri 2 WebView2 截图。
-- `lumina-tauri-orchestrate.png`：`LUMINA_MODE=orchestrate` 的真实 Tauri 2 WebView2 截图。
+- `lumina-tauri-orchestrate.png`：Orca 模式内 Advanced Orchestration 工作区的真实 Tauri 2 截图。
+- `lumina-tauri-orca-topics.png`：Topic-first Orca 工作区。左侧为项目下真实 Git worktree（含外部检出），顶部为当前 worktree 内按 Agent 区分的聊天标签，右侧为共享记忆。
+- `lumina-tauri-orca-topic-details.png`：话题详情弹出层与“新建工作树”入口。
+- `lumina-tauri-orca-new-worktree.png`：新建工作树弹窗，支持 Existing branch / New branch、新分支名称与 Branch from。
 
 当前主应用默认 1600×960 逻辑像素，最小 1120×720；Windows 125% DPI 下截图为 2000×1200 物理像素。旧 egui 实现的对照截图仍保留为 `lumina-rust-code.png`、`lumina-rust-agent.png`、`lumina-rust-orchestrate.png`。
 

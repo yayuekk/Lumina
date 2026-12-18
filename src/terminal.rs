@@ -70,6 +70,8 @@ impl TerminalState {
             .stderr(Stdio::piped())
             .stdin(Stdio::null());
 
+        hide_console_window(&mut command);
+
         match command.spawn() {
             Ok(mut child) => {
                 let (tx, rx) = mpsc::channel::<TermMsg>();
@@ -204,6 +206,15 @@ impl TerminalState {
 }
 
 #[cfg(target_os = "windows")]
+fn hide_console_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn hide_console_window(_command: &mut Command) {}
+
 fn shell_command(cmd: &str) -> Command {
     // 强制控制台使用 UTF-8 代码页，避免中文输出乱码。
     let mut c = Command::new("cmd");

@@ -6,14 +6,20 @@ LUMINA is a cross-platform AI-native desktop code IDE with a custom Orca-style d
 
 ## Highlights
 
-- **Code / Agent / Orchestrate** three-mode workspace
+- **Code / Agent / Orchestrate** three-mode workspace; Orchestrate uses an Orca-style branch-first command center while Code and Agent use the IDE shell
+- **Orca Topics / Topic-first Worktrees**: each branch can host multiple persistent agent threads, automatic shared memory injection, a shared-memory layer and merge-to-parent summaries; Git projects create real worktree branches while non-Git folders remain one whole workspace; Topics create, attach and launch linked worktrees/workers that inherit topic context and write results, review notes and Git events back
+- **Orca branch-first Orchestrate workspace**: LUMINA-styled left project list with visible Import project and branch/worktree cards (agent icons on the right), center Agent session tabs where `+` opens the agent picker and the active chat has one composer, and a persistent right Shared memory layer
+- **Orchestrate v2**: Tools menu for Start a run, Orca Bots, parallel Orchestrate Agents, Run Anywhere hosts, line-level Review AI Output, Worktree commit/push + PR checks, a global Worktrees overview/control plane, Design Mode and Split Anything
 - Real **CodeMirror 6** editor with syntax highlighting, folding, selections, Find and save
 - Real project tree with lazy directory loading, file open and native dialogs
-- Right-hand **Thread / Diff / Files / Activity** contextual detail panel
-- Resizable Sidebar, Detail, Projects, Composer, Reply and Console panels
+- Code/Agent right-hand contextual detail panel with a visible 48px restore rail
+- Resizable Sidebar, Detail, Composer, Reply and Console panels in the Code/Agent IDE shell; fixed collapsible Topic-tree and Shared-memory rails in Orchestrate
 - Integrated Console backed by real command execution in Rust
 - Rust-owned workspace, document revisions, file save, terminal process and settings persistence
 - Versioned Rust protocol with generated TypeScript bindings (`ts-rs`)
+- Six first-class provider identities across Agent, Code AI and Orchestrate: Codex, Claude Code, Hermes, WorkBuddy, Antigravity and Grokbuild; the four named additions reuse the Codex conversation renderer but execute and send messages through their own native CLI adapters
+- Orca-style **Agent setup** in Settings → Agents: live command/version detection, executable and config-directory overrides, default model, launch arguments and isolated environment variables applied directly to the real runtime without ccswitch
+- [`docs/orca-parity.md`](docs/orca-parity.md) is the explicit Orca capability ledger: local implemented workflows are verified, while external-service or cross-device gaps are marked rather than simulated
 - LUMINA host-rendered declarative plugin surface (no raw HTML/CSS/plugin injection)
 - Legacy egui shell retained under `src/` as a visual parity reference and fallback
 
@@ -24,6 +30,10 @@ LUMINA is a cross-platform AI-native desktop code IDE with a custom Orca-style d
 | ![Code mode](design/lumina/lumina-tauri-code.png) | ![Agent mode](design/lumina/lumina-tauri-agent.png) |
 
 ![Orchestrate mode](design/lumina/lumina-tauri-orchestrate.png)
+
+![Orca Topics inside Orchestrate](design/lumina/lumina-tauri-orca-topics.png)
+
+![Orca Topic details popover](design/lumina/lumina-tauri-orca-topic-details.png)
 
 ## Quick start
 
@@ -82,8 +92,9 @@ The launcher (`scripts/run-lumina.bat`) always prefers this newer executable ove
 apps/desktop/                 Tauri 2 desktop shell
   src/                        React + TypeScript UI
     App.tsx                   shell orchestration, state, shortcuts
-    components/               Sidebar, TabBar, CodeCanvas, CodeEditor,
-                              AgentView, OrchestrateView, DetailPanel, ...
+    components/               Sidebar, TabBar, CodeCanvas, CodeEditor, AgentView,
+                              OrchestrateOrcaMode, OrchestrateTopics, OrchestrateWorkspace,
+                              DetailPanel, Composer, ReplyBox, SettingsView, ...
     styles/                   LUMINA tokens + shell/editor/view styles
     core/                     typed client + generated protocol bindings
     hooks/useResizableLayout  CSS-variable drag resizing
@@ -100,6 +111,23 @@ scripts/                      verification, capture and launcher helpers
 The Tauri host exposes a small bridge (`bootstrap`, `core_request`, `window_control`, dialog hosts, and `lumina://terminal` events). Business state stays in Rust; the UI owns view/input state only.
 
 ## Verification
+
+Use the fast loop while iterating (no release build, single default `target/`):
+
+```powershell
+node scripts/verify-fast.mjs
+node scripts/verify-fast.mjs --ui
+```
+
+Before finishing, run the one-shot final verification once:
+
+```powershell
+node scripts/verify-full.mjs
+```
+
+It runs the mandatory checks below, browser interaction verification, one release Tauri build, real Tauri integration checks, and fresh screenshot capture. Never pass a custom `--target-dir` for verification or copy the whole `target/` directory.
+
+Manual equivalent:
 
 ```powershell
 # Rust workspace

@@ -1,20 +1,38 @@
 :root {
   color-scheme: dark;
 
-  --bg-root: #141414;
-  --bg-app: #151515;
-  --bg-panel: #1b1b1b;
-  --bg-panel-soft: #181818;
-  --bg-card: #1f1f1f;
-  --bg-editor: #111111;
-  --bg-status: #131313;
-  --bg-input: #202020;
-  --bg-hover: #292929;
-  --bg-selected: #2b2b2b;
+  /* Surface ramp shared by every panel in the shell. */
+  --surface-0: #111111;
+  --surface-1: #141414;
+  --surface-2: #151515;
+  --surface-3: #181818;
+  --surface-4: #1b1b1b;
+  --surface-5: #1f1f1f;
+  --surface-6: #242424;
+  --surface-7: #292929;
+  --surface-8: #2e2e2e;
 
-  --border: #2a2a2a;
-  --border-soft: #222222;
-  --border-strong: #383838;
+  --border-1: #222222;
+  --border-2: #2a2a2a;
+  --border-3: #333333;
+  --border-4: #3b3b3b;
+
+  --bg-root: var(--surface-1);
+  --bg-app: var(--surface-2);
+  --bg-panel: var(--surface-4);
+  --bg-panel-soft: var(--surface-3);
+  --bg-card: var(--surface-5);
+  --bg-editor: var(--surface-0);
+  --bg-status: var(--surface-1);
+  --bg-input: var(--surface-5);
+  --bg-hover: var(--surface-7);
+  --bg-selected: var(--surface-7);
+  --bg-raised: var(--surface-6);
+  --bg-raised-strong: var(--surface-7);
+
+  --border: var(--border-2);
+  --border-soft: var(--border-1);
+  --border-strong: var(--border-4);
 
   --text: #e6e6e6;
   --text-secondary: #b4b4b4;
@@ -25,6 +43,9 @@
   --accent-light: #f4be77;
   --accent-soft: rgba(240, 164, 58, 0.12);
   --accent-border: rgba(240, 164, 58, 0.34);
+  --accent-contrast: #1a1408;
+  --selection: rgba(120, 168, 245, 0.24);
+  --focus-ring: rgba(240, 164, 58, 0.42);
 
   --mint: #56c994;
   --mint-soft: rgba(86, 201, 148, 0.12);
@@ -36,12 +57,191 @@
   --purple: #b6a0f0;
   --cyan: #76c8c3;
 
-  --font-ui: "Segoe UI Variable", "Segoe UI", "SF Pro Text", "Helvetica Neue", "PingFang SC",
+  --font-ui: "Inter", "Segoe UI Variable", "Segoe UI", "SF Pro Text", "Helvetica Neue", "PingFang SC",
     "Microsoft YaHei", sans-serif;
-  --font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --font-mono: "Fira Code", "JetBrains Mono", "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono",
+    "Menlo", "Monaco", "Ubuntu Mono", monospace;
 
   --duration-fast: 110ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Theme palettes are defined once and inherited by the shell, settings and portals. */
+:root.theme-charcoal,
+.theme-charcoal {
+  --surface-0: #111111;
+  --surface-1: #141414;
+  --surface-2: #151515;
+  --surface-3: #181818;
+  --surface-4: #1b1b1b;
+  --surface-5: #1f1f1f;
+  --surface-6: #242424;
+  --surface-7: #292929;
+  --surface-8: #2e2e2e;
+  --border-1: #222222;
+  --border-2: #2a2a2a;
+  --border-3: #333333;
+  --border-4: #3b3b3b;
+  --bg-root: var(--surface-1);
+  --bg-app: var(--surface-2);
+  --bg-panel: var(--surface-4);
+  --bg-panel-soft: var(--surface-3);
+  --bg-card: var(--surface-5);
+  --bg-editor: var(--surface-0);
+  --bg-status: var(--surface-1);
+  --bg-input: var(--surface-5);
+  --bg-hover: var(--surface-7);
+  --bg-selected: var(--surface-7);
+  --bg-raised: var(--surface-6);
+  --bg-raised-strong: var(--surface-7);
+  --border: var(--border-2);
+  --border-soft: var(--border-1);
+  --border-strong: var(--border-4);
+  --text: #e6e6e6;
+  --text-secondary: #b4b4b4;
+  --text-muted: #838383;
+  --text-faint: #5c5c5c;
+}
+
+:root.theme-graphite,
+.theme-graphite {
+  --surface-0: #0d1118;
+  --surface-1: #11151c;
+  --surface-2: #131821;
+  --surface-3: #171d27;
+  --surface-4: #1a212c;
+  --surface-5: #1e2632;
+  --surface-6: #242e3b;
+  --surface-7: #2a3646;
+  --surface-8: #324155;
+  --border-1: #202a37;
+  --border-2: #2a3747;
+  --border-3: #354558;
+  --border-4: #41556c;
+  --bg-root: var(--surface-1);
+  --bg-app: var(--surface-2);
+  --bg-panel: var(--surface-4);
+  --bg-panel-soft: var(--surface-3);
+  --bg-card: var(--surface-5);
+  --bg-editor: var(--surface-0);
+  --bg-status: var(--surface-1);
+  --bg-input: var(--surface-5);
+  --bg-hover: var(--surface-7);
+  --bg-selected: var(--surface-7);
+  --bg-raised: var(--surface-6);
+  --bg-raised-strong: var(--surface-7);
+  --border: var(--border-2);
+  --border-soft: var(--border-1);
+  --border-strong: var(--border-4);
+  --text: #e8edf5;
+  --text-secondary: #b8c2d0;
+  --text-muted: #8492a5;
+  --text-faint: #5b697d;
+}
+
+:root.theme-sandstone,
+.theme-sandstone {
+  --surface-0: #15110d;
+  --surface-1: #191511;
+  --surface-2: #1d1814;
+  --surface-3: #221c17;
+  --surface-4: #27201a;
+  --surface-5: #2d251e;
+  --surface-6: #342b23;
+  --surface-7: #3b3027;
+  --surface-8: #44372c;
+  --border-1: #31281f;
+  --border-2: #3b3026;
+  --border-3: #483a2f;
+  --border-4: #58483a;
+  --bg-root: var(--surface-1);
+  --bg-app: var(--surface-2);
+  --bg-panel: var(--surface-4);
+  --bg-panel-soft: var(--surface-3);
+  --bg-card: var(--surface-5);
+  --bg-editor: var(--surface-0);
+  --bg-status: var(--surface-1);
+  --bg-input: var(--surface-5);
+  --bg-hover: var(--surface-7);
+  --bg-selected: var(--surface-7);
+  --bg-raised: var(--surface-6);
+  --bg-raised-strong: var(--surface-7);
+  --border: var(--border-2);
+  --border-soft: var(--border-1);
+  --border-strong: var(--border-4);
+  --text: #efe8df;
+  --text-secondary: #cbbfb1;
+  --text-muted: #9a8b7b;
+  --text-faint: #6b5e52;
+}
+
+:root.theme-carbon,
+.theme-carbon {
+  --surface-0: #090909;
+  --surface-1: #0d0d0d;
+  --surface-2: #0f0f0f;
+  --surface-3: #121212;
+  --surface-4: #151515;
+  --surface-5: #1a1a1a;
+  --surface-6: #202020;
+  --surface-7: #262626;
+  --surface-8: #2d2d2d;
+  --border-1: #1f1f1f;
+  --border-2: #272727;
+  --border-3: #303030;
+  --border-4: #3b3b3b;
+  --bg-root: var(--surface-1);
+  --bg-app: var(--surface-2);
+  --bg-panel: var(--surface-4);
+  --bg-panel-soft: var(--surface-3);
+  --bg-card: var(--surface-5);
+  --bg-editor: var(--surface-0);
+  --bg-status: var(--surface-1);
+  --bg-input: var(--surface-5);
+  --bg-hover: var(--surface-7);
+  --bg-selected: var(--surface-7);
+  --bg-raised: var(--surface-6);
+  --bg-raised-strong: var(--surface-7);
+  --border: var(--border-2);
+  --border-soft: var(--border-1);
+  --border-strong: var(--border-4);
+  --text: #e8e8e8;
+  --text-secondary: #b8b8b8;
+  --text-muted: #868686;
+  --text-faint: #5d5d5d;
+}
+
+.accent-orange {
+  --accent: #f0a43a;
+  --accent-light: #f4be77;
+  --accent-soft: rgba(240, 164, 58, 0.12);
+  --accent-border: rgba(240, 164, 58, 0.34);
+  --accent-contrast: #1a1408;
+  --focus-ring: rgba(240, 164, 58, 0.42);
+}
+.accent-blue {
+  --accent: #78a8f5;
+  --accent-light: #a6c6ff;
+  --accent-soft: rgba(120, 168, 245, 0.12);
+  --accent-border: rgba(120, 168, 245, 0.34);
+  --accent-contrast: #0c1a31;
+  --focus-ring: rgba(120, 168, 245, 0.42);
+}
+.accent-mint {
+  --accent: #56c994;
+  --accent-light: #8fe3b9;
+  --accent-soft: rgba(86, 201, 148, 0.12);
+  --accent-border: rgba(86, 201, 148, 0.34);
+  --accent-contrast: #071f15;
+  --focus-ring: rgba(86, 201, 148, 0.42);
+}
+.accent-violet {
+  --accent: #b6a0f0;
+  --accent-light: #d2c2ff;
+  --accent-soft: rgba(182, 160, 240, 0.12);
+  --accent-border: rgba(182, 160, 240, 0.34);
+  --accent-contrast: #1a1230;
+  --focus-ring: rgba(182, 160, 240, 0.42);
 }
 
 *,
@@ -63,7 +263,7 @@ body,
 body {
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1));
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -136,18 +336,25 @@ input {
 .icon {
   display: block;
   flex: 0 0 auto;
+  width: calc(var(--icon-size, 14px) * var(--ui-font-scale, 1));
+  height: calc(var(--icon-size, 14px) * var(--ui-font-scale, 1));
+}
+
+.folder-tree-icon {
+  width: calc(var(--icon-width, 14px) * var(--ui-font-scale, 1));
+  height: calc(var(--icon-height, 13px) * var(--ui-font-scale, 1));
 }
 
 .file-glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 19px;
+  min-width: 1.35em;
   border: 0;
   padding: 0;
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--ui-font-scale, 1));
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.25px;
@@ -178,9 +385,89 @@ input {
   color: var(--text-muted);
 }
 
+.file-glyph-css { color: #7ab7ff; }
+.file-glyph-html { color: #f09b72; }
+.file-glyph-py { color: #e6c66b; }
+
+/* Branded provider marks keep Codex and Claude Code visually distinct. */
+.provider-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: calc(var(--provider-size, 20px) * var(--ui-font-scale, 1));
+  height: calc(var(--provider-size, 20px) * var(--ui-font-scale, 1));
+  border-radius: calc(var(--provider-size, 20px) * 0.3);
+  border: 1px solid transparent;
+  line-height: 1;
+}
+.provider-mark > svg {
+  width: 68%;
+  height: 68%;
+  display: block;
+}
+.provider-mark-codex {
+  color: #d8ebe4;
+  background: linear-gradient(145deg, rgba(86, 201, 148, 0.22), rgba(120, 168, 245, 0.12));
+  border-color: rgba(112, 208, 166, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.provider-mark-claude {
+  color: #f29a76;
+  background: linear-gradient(145deg, rgba(226, 123, 88, 0.24), rgba(182, 112, 78, 0.1));
+  border-color: rgba(240, 145, 106, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.provider-mark-hermes {
+  color: #9bd8ff;
+  background: linear-gradient(145deg, rgba(79, 164, 242, 0.25), rgba(108, 101, 222, 0.14));
+  border-color: rgba(122, 183, 244, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.provider-mark-workbuddy {
+  color: #8be0d3;
+  background: linear-gradient(145deg, rgba(68, 191, 169, 0.24), rgba(73, 156, 184, 0.12));
+  border-color: rgba(102, 210, 190, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.provider-mark-antigravity {
+  color: #b7b3ff;
+  background: linear-gradient(145deg, rgba(118, 113, 239, 0.25), rgba(72, 146, 232, 0.13));
+  border-color: rgba(144, 138, 245, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.provider-mark-grokbuild {
+  color: #d8dde3;
+  background: linear-gradient(145deg, rgba(178, 188, 199, 0.18), rgba(96, 104, 114, 0.12));
+  border-color: rgba(184, 193, 203, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.provider-mark-custom {
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  border-color: var(--border-3);
+}
+.provider-mark.is-plain {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.provider-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.provider-inline > strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .bot-avatar {
   position: relative;
   display: inline-flex;
+  width: calc(var(--avatar-size, 21px) * var(--ui-font-scale, 1));
+  height: calc(var(--avatar-size, 21px) * var(--ui-font-scale, 1));
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
@@ -248,15 +535,15 @@ input {
   position: fixed;
   left: 50%;
   bottom: 56px;
-  z-index: 20;
+  z-index: 6000;
   max-width: 520px;
   transform: translateX(-50%);
   padding: 8px 13px;
   border: 1px solid var(--border-strong);
   border-radius: 9px;
-  background: #242424;
+  background: var(--bg-raised);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   animation: toast-in 140ms var(--ease-out);
   pointer-events: none;
@@ -291,3 +578,37 @@ input {
     scroll-behavior: auto !important;
   }
 }
+
+/* ------------------------------------------------------------------ Fonts
+   Bundled OFL / Apache-2.0 fonts live in /public/fonts (offline, latin subset).
+   Windows/macOS system fonts below are resolved automatically by the UI. */
+
+@font-face { font-family: "Fira Code"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/fira-code/fira-code-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fira Code"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/fira-code/fira-code-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fira Code"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/fira-code/fira-code-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/jetbrains-mono/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/jetbrains-mono/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Cascadia Code"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/cascadia-code/cascadia-code-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Cascadia Code"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/cascadia-code/cascadia-code-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-mono/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-mono/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Code Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/source-code-pro/source-code-pro-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Code Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/source-code-pro/source-code-pro-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/roboto-mono/roboto-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/roboto-mono/roboto-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/roboto-mono/roboto-mono-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inconsolata"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/inconsolata/inconsolata-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inconsolata"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/inconsolata/inconsolata-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/space-mono/space-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/space-mono/space-mono-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/dm-mono/dm-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/dm-mono/dm-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/inter/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/inter/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/inter/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/inter/inter-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-sans/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-sans/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-sans/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }

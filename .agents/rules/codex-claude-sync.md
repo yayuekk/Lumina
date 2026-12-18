@@ -45,4 +45,5 @@
 - `rust-cargo-cleanup`
 - `lumina-plugin-system`
 - `codex-claude-sync`
+- `rust-build-speed`
 

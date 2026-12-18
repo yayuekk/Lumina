@@ -7,7 +7,10 @@
     "dev": "vite --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "verify:fast": "node ../../scripts/verify-fast.mjs",
+    "verify:fast:ui": "node ../../scripts/verify-fast.mjs --ui",
+    "verify:full": "node ../../scripts/verify-full.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -22,6 +25,9 @@
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
     "@tauri-apps/api": "^2.13.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/xterm": "^6.0.0",
     "codemirror": "^6.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

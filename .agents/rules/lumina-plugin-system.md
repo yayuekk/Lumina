@@ -36,6 +36,11 @@
 ## 4. 生命周期与运行时约束
 
 - 插件发现 → manifest/schema 校验 → API 版本检查 → 权限展示/授权 → 按 activation event 懒激活 → 启动 Host → 初始化/注册贡献 → 执行 → 停用/释放。
+- 插件来源分为三类，并在 Settings → Plugins 与 `PluginSummary.category` 中明确标识：
+  - `default`：随桌面应用打包的内置插件，位于 Tauri `resource_dir/plugins`（同时兼容源码仓库 `plugins/`）；
+  - `custom`：开发者自建并安装的插件，位于 app-data 的 `plugins/`，支持从文件夹校验复制安装与移除；
+  - `official`：预留给后续服务端签名下载的官方插件，位于 app-data 的 `official-plugins/`，当前只展示预留说明，不伪造可下载状态。
+- 安装自定义插件时必须先在源目录完成 manifest / 版本 / main 入口校验，再复制到 app-data 自定义目录；只有 `custom` 分类可被移除，禁止删除内置或官方目录中的插件。
 - 插件 I/O 不得阻塞 egui UI 线程；必须使用后台任务、异步通信、有界队列、取消和超时。
 - 插件崩溃或卡死必须被隔离，不得拖垮 IDE；支持用户禁用/重启插件。
 - 热重载仅用于开发模式；正式安装包需要可复现构建、签名与版本兼容校验。
@@ -70,5 +75,6 @@
 ## 8. 验证要求
 
 - 对 manifest/schema 校验、权限拒绝、请求取消、崩溃隔离、UI contribution 渲染、Rust/TS 双语言协议一致性做契约测试。
+- 对 Default / Custom / Official 分类、自定义插件文件夹安装/覆盖/移除、内置插件随 Tauri resources 打包做回归验证。
 - 用 fixture 工程测试 Unity/UE/Godot/Cocos 项目检测、任务和调试配置生成。
 - 新增或修改插件系统规则/Skill 时，必须按 `codex-claude-sync` 同步到 `.agents` 和 `.claude` 两套目录。

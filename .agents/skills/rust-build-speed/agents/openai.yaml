@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rust Build Speed"
+  short_description: "Keep LUMINA Rust and Tauri builds fast with one target and fast/full verification"
+  default_prompt: "Use $rust-build-speed to diagnose and optimize LUMINA Rust/Tauri build speed without weakening final verification."

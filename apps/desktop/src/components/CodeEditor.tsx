@@ -1,11 +1,13 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from "react";
+import { Compartment, EditorSelection, EditorState, type Range } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   ViewPlugin,
   WidgetType,
+  GutterMarker,
   crosshairCursor,
+  gutter,
   drawSelection,
   dropCursor,
   highlightActiveLine,
@@ -18,7 +20,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, openSearchPanel, searchKeymap } from "@codemirror/search";
 import {
   autocompletion,
   closeBrackets,
@@ -40,13 +42,17 @@ import { rust } from "@codemirror/lang-rust";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { tags as t } from "@lezer/highlight";
-import type { TextChange } from "../core/types";
+import { RangeSet } from "@codemirror/state";
+import type { DebugBreakpoint, TextChange } from "../core/types";
 
 export interface CodeEditorHandle {
   focus: () => void;
   getContent: () => string;
   getCursor: () => { line: number; col: number };
   requestMeasure: () => void;
+  revealLine: (line: number, lineOffset?: number) => void;
+  trimTrailingWhitespace: () => void;
+  openSearch: () => void;
 }
 
 interface CodeEditorProps {
@@ -55,12 +61,85 @@ interface CodeEditorProps {
   lineOffset: number;
   cursorLine: number;
   cursorCol: number;
+  debugSourcePath: string | null;
+  debugBreakpoints: DebugBreakpoint[];
+  debugExecutionLine: number | null;
   isDemoGuard: boolean;
+  fontFamily: string;
+  lineHeight: number;
+  tabSize: number;
+  renderWhitespace: boolean;
+  minimap: boolean;
+  wordWrap: boolean;
+  ligatures: boolean;
+  fontSmoothing: boolean;
+  onToggleBreakpoint: (line: number) => void;
   fontSize: number;
+  onEditorFontSizeReset?: () => void;
   onChanges: (changes: TextChange[], content: string) => void;
   onCursor: (line: number, col: number, content: string) => void;
+  onBlur?: () => void;
 }
 
+
+const debugBreakpointCompartment = new Compartment();
+const debugLineCompartment = new Compartment();
+const debugDecorationsRef = {
+  breakpoints: [] as DebugBreakpoint[],
+  executionLine: null as number | null,
+  lineOffset: 0,
+  toggle: (_line: number) => {},
+};
+const executionLineMarker = new (class extends GutterMarker {
+  elementClass = "cm-debug-execution-marker";
+})();
+
+function makeDebugGutter() {
+  return gutter({
+    class: "cm-debug-gutter",
+    markers: (view) => {
+      const markers = [];
+      for (const bp of debugDecorationsRef.breakpoints) {
+        const localLine = bp.line - debugDecorationsRef.lineOffset;
+        if (localLine < 1 || localLine > view.state.doc.lines) continue;
+        markers.push(breakpointMarker.range(view.state.doc.line(localLine).from));
+      }
+      return markers.length > 0 ? RangeSet.of(markers, true) : RangeSet.empty;
+    },
+    lineMarker: (view, line) => {
+      const execution = debugDecorationsRef.executionLine;
+      if (execution === null) return null;
+      const localLine = execution - debugDecorationsRef.lineOffset;
+      if (localLine < 1 || localLine > view.state.doc.lines) return null;
+      return view.state.doc.lineAt(line.from).number === localLine ? executionLineMarker : null;
+    },
+    domEventHandlers: {
+      mousedown: (view, line) => {
+        const lineNo = view.state.doc.lineAt(line.from).number;
+        debugDecorationsRef.toggle(lineNo + debugDecorationsRef.lineOffset);
+        return true;
+      },
+    },
+    initialSpacer: () => breakpointMarker,
+  });
+}
+
+const breakpointMarker = new (class extends GutterMarker {
+  toDOM() {
+    const dot = document.createElement("span");
+    dot.className = "cm-debug-breakpoint";
+    return dot;
+  }
+})();
+
+function buildDebugLineDecorations(view: EditorView): DecorationSet {
+  const execution = debugDecorationsRef.executionLine;
+  if (execution === null) return Decoration.none;
+  const localLine = execution - debugDecorationsRef.lineOffset;
+  if (localLine < 1 || localLine > view.state.doc.lines) return Decoration.none;
+  const line = view.state.doc.line(localLine);
+  return Decoration.set([Decoration.line({ class: "cm-debug-execution-line" }).range(line.from)]);
+}
 const luminaHighlightStyle = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword], color: "#b7a1f2" },
   { tag: [t.typeName, t.className, t.namespace], color: "#73c5d5" },
@@ -74,7 +153,7 @@ const luminaHighlightStyle = HighlightStyle.define([
   { tag: [t.regexp, t.escape], color: "#a7d78f" },
   { tag: [t.tagName], color: "#77a9f7" },
   { tag: [t.attributeName], color: "#73c5d5" },
-  { tag: [t.heading], color: "#f4be77", fontWeight: "600" },
+  { tag: [t.heading], color: "var(--accent-light)", fontWeight: "600" },
   { tag: [t.strong], color: "#e6e6e6", fontWeight: "600" },
   { tag: [t.emphasis], fontStyle: "italic" },
   { tag: [t.link, t.url], color: "#78a8f5", textDecoration: "underline" },
@@ -86,17 +165,18 @@ const editorTheme = EditorView.theme(
     "&": {
       height: "100%",
       backgroundColor: "transparent",
-      color: "#c7c7c7",
+      color: "var(--text)",
       fontSize: "var(--editor-font-size, 13px)",
     },
     ".cm-scroller": {
-      fontFamily: "var(--font-mono)",
-      lineHeight: "1.62",
+      fontFamily: "var(--editor-font-family, var(--font-mono))",
+      lineHeight: "var(--editor-line-height, 1.62)",
+      fontVariantLigatures: "var(--editor-font-ligatures, normal)",
       overflow: "auto",
       padding: "0",
     },
     ".cm-content": {
-      caretColor: "#f4be77",
+      caretColor: "var(--accent-light)",
       padding: "10px 0 24px",
       minHeight: "100%",
     },
@@ -105,7 +185,7 @@ const editorTheme = EditorView.theme(
     },
     ".cm-gutters": {
       backgroundColor: "transparent",
-      color: "#4f4f4f",
+      color: "var(--text-faint)",
       border: "none",
       paddingLeft: "2px",
     },
@@ -116,52 +196,52 @@ const editorTheme = EditorView.theme(
     },
     ".cm-foldGutter .cm-gutterElement": {
       padding: "0 2px",
-      color: "#5c5c5c",
+      color: "var(--text-faint)",
     },
     ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "#f4be77",
+      borderLeftColor: "var(--accent-light)",
       borderLeftWidth: "1.5px",
     },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-      backgroundColor: "rgba(120, 168, 245, 0.22)",
+      backgroundColor: "var(--selection)",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(240, 164, 58, 0.04)",
+      backgroundColor: "color-mix(in srgb, var(--accent) 4%, transparent)",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "rgba(240, 164, 58, 0.06)",
-      color: "#b4b4b4",
-      boxShadow: "inset 2px 0 0 #f0a43a",
+      backgroundColor: "color-mix(in srgb, var(--accent) 6%, transparent)",
+      color: "var(--text-secondary)",
+      boxShadow: "inset 2px 0 0 var(--accent)",
     },
     ".cm-guard-line": {
-      backgroundColor: "rgba(240, 164, 58, 0.045)",
+      backgroundColor: "color-mix(in srgb, var(--accent) 5%, transparent)",
     },
     ".cm-matchingBracket": {
-      backgroundColor: "rgba(240, 164, 58, 0.16)",
-      outline: "1px solid rgba(240, 164, 58, 0.35)",
+      backgroundColor: "var(--accent-soft)",
+      outline: "1px solid var(--accent-border)",
     },
     ".cm-tooltip": {
-      backgroundColor: "#1f1f1f",
-      border: "1px solid #2a2a2a",
-      color: "#e6e6e6",
+      backgroundColor: "var(--bg-card)",
+      border: "1px solid var(--border)",
+      color: "var(--text)",
       borderRadius: "8px",
       boxShadow: "0 12px 28px rgba(0, 0, 0, 0.35)",
     },
     ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-      backgroundColor: "#2b2b2b",
-      color: "#e6e6e6",
+      backgroundColor: "var(--bg-selected)",
+      color: "var(--text)",
     },
     ".cm-panels": {
-      backgroundColor: "#181818",
-      color: "#e6e6e6",
-      borderColor: "#2a2a2a",
+      backgroundColor: "var(--bg-panel-soft)",
+      color: "var(--text)",
+      borderColor: "var(--border)",
     },
     ".cm-searchMatch": {
-      backgroundColor: "rgba(240, 164, 58, 0.26)",
-      outline: "1px solid rgba(240, 164, 58, 0.45)",
+      backgroundColor: "color-mix(in srgb, var(--accent) 26%, transparent)",
+      outline: "1px solid var(--accent-border)",
     },
     ".cm-searchMatch.cm-searchMatch-selected": {
-      backgroundColor: "rgba(240, 164, 58, 0.44)",
+      backgroundColor: "color-mix(in srgb, var(--accent) 42%, transparent)",
     },
   },
   { dark: true },
@@ -227,6 +307,21 @@ function languageExtension(language: string) {
   }
 }
 
+function buildMinimapRows(text: string): Array<{ indent: number; width: number }> {
+  return text
+    .split(/\r?\n/)
+    .slice(0, 260)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return { indent: 0, width: 0 };
+      const leading = line.length - line.trimStart().length;
+      return {
+        indent: Math.min(42, Math.round((leading / Math.max(24, line.length)) * 42)),
+        width: Math.min(100, Math.max(10, Math.round((trimmed.length / 68) * 100))),
+      };
+    });
+}
+
 export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEditor(
   {
     content,
@@ -234,20 +329,50 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
     lineOffset,
     cursorLine,
     cursorCol,
+    debugSourcePath,
+    debugBreakpoints,
+    debugExecutionLine,
     isDemoGuard,
+    onToggleBreakpoint,
     fontSize,
+    onEditorFontSizeReset,
+    fontFamily,
+    lineHeight,
+    tabSize,
+    renderWhitespace: _renderWhitespace,
+    minimap,
+    wordWrap,
+    ligatures,
+    fontSmoothing,
     onChanges,
     onCursor,
+    onBlur,
   },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const languageCompartment = useRef(new Compartment());
-  const callbacksRef = useRef({ onChanges, onCursor });
-  callbacksRef.current = { onChanges, onCursor };
+  const wrapCompartment = useRef(new Compartment());
+  const ligatureCompartment = useRef(new Compartment());
+  const indentCompartment = useRef(new Compartment());
+  const debugBreakpointCompartmentRef = useRef(new Compartment());
+  const debugLineCompartmentRef = useRef(new Compartment());
+  const callbacksRef = useRef({ onChanges, onCursor, onBlur });
+  callbacksRef.current = { onChanges, onCursor, onBlur };
+  const minimapRef = useRef(minimap);
+  minimapRef.current = minimap;
+  const [minimapRows, setMinimapRows] = useState<Array<{ indent: number; width: number }>>(() =>
+    buildMinimapRows(content),
+  );
   const guardRef = useRef(isDemoGuard);
   guardRef.current = isDemoGuard;
+  debugDecorationsRef.breakpoints = debugSourcePath
+    ? debugBreakpoints.filter((bp) => bp.sourcePath === debugSourcePath)
+    : [];
+  debugDecorationsRef.executionLine = debugExecutionLine;
+  debugDecorationsRef.lineOffset = lineOffset;
+  debugDecorationsRef.toggle = onToggleBreakpoint;
 
   useImperativeHandle(ref, () => ({
     focus: () => viewRef.current?.focus(),
@@ -260,6 +385,34 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       return { line: line.number - 1, col: head - line.from };
     },
     requestMeasure: () => viewRef.current?.requestMeasure(),
+    revealLine: (line: number, offset = 0) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const local = Math.min(Math.max(1, line - offset), view.state.doc.lines);
+      const target = view.state.doc.line(local);
+      view.dispatch({
+        selection: EditorSelection.cursor(target.from),
+        effects: EditorView.scrollIntoView(target.from, { y: "center" }),
+      });
+      view.focus();
+    },
+    trimTrailingWhitespace: () => {
+      const view = viewRef.current;
+      if (!view) return;
+      const changes: Array<{ from: number; to: number; insert: string }> = [];
+      for (let lineNo = 1; lineNo <= view.state.doc.lines; lineNo += 1) {
+        const line = view.state.doc.line(lineNo);
+        const match = /[ \t]+$/.exec(line.text);
+        if (match) changes.push({ from: line.to - match[0].length, to: line.to, insert: "" });
+      }
+      if (changes.length > 0) view.dispatch({ changes, userEvent: "input.trim" });
+    },
+    openSearch: () => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.focus();
+      openSearchPanel(view);
+    },
   }));
 
   useEffect(() => {
@@ -272,6 +425,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
         lineNumbers({
           formatNumber: (lineNo) => String(lineNo + lineOffset),
         }),
+        debugBreakpointCompartmentRef.current.of(makeDebugGutter()),
+        debugLineCompartmentRef.current.of(
+          EditorView.decorations.of((view) => buildDebugLineDecorations(view)),
+        ),
         highlightActiveLineGutter(),
         highlightSpecialChars(),
         history(),
@@ -279,7 +436,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
         dropCursor(),
         EditorState.allowMultipleSelections.of(true),
         indentOnInput(),
-        indentUnit.of("  "),
+        indentCompartment.current.of(indentUnit.of(" ".repeat(Math.max(1, tabSize)))),
         syntaxHighlighting(luminaHighlightStyle),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         bracketMatching(),
@@ -299,6 +456,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
           ...completionKeymap,
         ]),
         languageCompartment.current.of(languageExtension(language)),
+        wrapCompartment.current.of(wordWrap ? EditorView.lineWrapping : []),
+        ligatureCompartment.current.of(EditorView.theme({ ".cm-scroller": { fontVariantLigatures: ligatures ? "normal" : "none" } })),
         ViewPlugin.fromClass(
           class {
             decorations: DecorationSet;
@@ -316,8 +475,15 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
           { decorations: (plugin) => plugin.decorations },
         ),
         editorTheme,
+        EditorView.domEventHandlers({
+          blur: () => {
+            callbacksRef.current.onBlur?.();
+            return false;
+          },
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
+            setMinimapRows(buildMinimapRows(update.state.doc.toString()));
             const changes: TextChange[] = [];
             update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
               changes.push({ from: fromA, to: toA, insert: inserted.toString() });
@@ -367,15 +533,68 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       effects: languageCompartment.current.reconfigure(languageExtension(language)),
     });
   }, [language]);
+  useEffect(() => {
+    if (!minimap) return;
+    const current = viewRef.current?.state.doc.toString() ?? content;
+    setMinimapRows(buildMinimapRows(current));
+  }, [minimap, content]);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: [
+        wrapCompartment.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+        ligatureCompartment.current.reconfigure(
+          EditorView.theme({
+            ".cm-scroller": { fontVariantLigatures: ligatures ? "normal" : "none" },
+          }),
+        ),
+      ],
+    });
+  }, [wordWrap, ligatures]);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: indentCompartment.current.reconfigure(indentUnit.of(" ".repeat(Math.max(1, tabSize)))),
+    });
+  }, [tabSize]);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: [
+        debugBreakpointCompartmentRef.current.reconfigure(makeDebugGutter()),
+        debugLineCompartmentRef.current.reconfigure(
+          EditorView.decorations.of((current) => buildDebugLineDecorations(current)),
+        ),
+      ],
+    });
+  }, [debugSourcePath, debugBreakpoints, debugExecutionLine, lineOffset]);
 
   return (
-    <div
-      ref={hostRef}
-      className="code-editor-host"
-      style={{ ["--editor-font-size" as string]: `${fontSize}px` }}
-    />
+    <div className={`code-editor-shell ${minimap ? "has-minimap" : ""} ${fontSmoothing ? "font-smoothing-on" : "font-smoothing-off"}`}>
+      <div
+        ref={hostRef}
+        className={`code-editor-host ${minimap ? "has-minimap" : ""}`}
+        style={{
+          ["--editor-font-size" as string]: `${fontSize}px`,
+          ["--editor-font-family" as string]: fontFamily,
+          ["--editor-line-height" as string]: String(lineHeight > 10 ? lineHeight / 100 : Math.max(1, lineHeight)),
+        } as CSSProperties}
+      />
+      {minimap && (
+        <div className="cm-minimap" aria-hidden="true">
+          <div className="cm-minimap-visible" />
+          {minimapRows.map((row, index) => (
+            <span
+              key={index}
+              className={row.width === 0 ? "is-empty" : ""}
+              style={{ marginLeft: `${row.indent}%`, width: `${row.width}%` }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 });
-
-
-

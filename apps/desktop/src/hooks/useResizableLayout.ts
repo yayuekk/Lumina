@@ -16,34 +16,75 @@ export const DEFAULT_LAYOUT: LayoutSettings = {
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
+const MAX_LEFT_WIDTH = 760;
+const MAX_RIGHT_WIDTH = 1100;
+const MAX_COMPOSER_HEIGHT = 560;
+const MAX_REPLY_HEIGHT = 420;
+const MAX_CONSOLE_HEIGHT = 840;
+
+interface LayoutBounds {
+  minLeft: number;
+  maxLeft: number;
+  minCenter: number;
+  minRight: number;
+  maxRight: number;
+  composerMax: number;
+  replyMax: number;
+  consoleMax: number;
+}
+
+function layoutBounds(viewport: { width: number; height: number }): LayoutBounds {
+  const w = Math.max(viewport.width, 800);
+  const h = Math.max(viewport.height, 600);
+  const minLeft = clamp(w * 0.15, 170, 220);
+  const minCenter = clamp(w * 0.2, 260, 340);
+  const minRight = clamp(w * 0.18, 220, 300);
+  const maxLeft = Math.max(minLeft, Math.min(MAX_LEFT_WIDTH, w - minCenter - minRight));
+  const maxRight = Math.max(minRight, Math.min(MAX_RIGHT_WIDTH, w - minLeft - minCenter));
+  return {
+    minLeft,
+    maxLeft,
+    minCenter,
+    minRight,
+    maxRight,
+    composerMax: Math.max(76, Math.min(MAX_COMPOSER_HEIGHT, h - 44 - 24 - 140)),
+    replyMax: Math.max(76, Math.min(MAX_REPLY_HEIGHT, h - 44 - 180)),
+    consoleMax: Math.max(120, Math.min(MAX_CONSOLE_HEIGHT, h - 44 - 24 - 38 - 26 - 90)),
+  };
+}
+
 export function computeEffectiveLayout(
   viewport: { width: number; height: number },
   layout: LayoutSettings,
 ): EffectiveLayout {
   const w = Math.max(viewport.width, 800);
   const h = Math.max(viewport.height, 600);
-  const minLeft = clamp(w * 0.18, 180, 240);
-  const minCenter = clamp(w * 0.28, 280, 380);
-  const minRight = clamp(w * 0.25, 240, 340);
-  const maxLeft = Math.max(minLeft, Math.min(480, w - minCenter - minRight));
+  const bounds = layoutBounds({ width: w, height: h });
+  const { minLeft, maxLeft, minCenter, minRight } = bounds;
   const leftWidth = clamp(layout.leftWidth, Math.min(minLeft, maxLeft), maxLeft);
-  const maxRight = Math.max(minRight, Math.min(720, w - leftWidth - minCenter));
+  const maxRight = Math.max(minRight, Math.min(bounds.maxRight, w - leftWidth - minCenter));
   const rightWidth = clamp(layout.rightWidth, Math.min(minRight, maxRight), maxRight);
 
   const projectsMax = Math.max(40, Math.min(280, h - 278 - 48 - 150));
   const projectsHeight = clamp(layout.projectsHeight, 40, projectsMax);
 
-  const composerMax = Math.max(76, Math.min(300, h - 44 - 24 - 160));
-  const composerHeight = clamp(layout.composerHeight, Math.min(76, composerMax), composerMax);
-
-  const replyMax = Math.max(76, Math.min(240, h - 44 - 260));
-  const replyHeight = clamp(layout.replyHeight, Math.min(76, replyMax), replyMax);
-
-  const consoleMax = Math.max(
-    80,
-    Math.min(420, h - 44 - composerHeight - 24 - 38 - 26 - 96),
+  const composerHeight = clamp(
+    layout.composerHeight,
+    Math.min(76, bounds.composerMax),
+    bounds.composerMax,
   );
-  const consoleHeight = clamp(layout.consoleHeight, 80, consoleMax);
+
+  const replyHeight = clamp(
+    layout.replyHeight,
+    Math.min(76, bounds.replyMax),
+    bounds.replyMax,
+  );
+
+  const consoleHeight = clamp(
+    layout.consoleHeight,
+    80,
+    bounds.consoleMax,
+  );
 
   return {
     leftWidth,
@@ -117,41 +158,55 @@ export function useResizableLayout(
     shell.dataset.resizing = kind;
     document.body.classList.add("lumina-resizing");
 
-    const minLeft = clamp(vw * 0.18, 180, 240);
-    const minCenter = clamp(vw * 0.28, 280, 380);
-    const minRight = clamp(vw * 0.25, 240, 340);
-    const maxLeft = Math.max(minLeft, Math.min(480, vw - minCenter - minRight));
+    const bounds = layoutBounds({ width: vw, height: vh });
 
     const onMove = (ev: PointerEvent) => {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       let nextValue: number | null = null;
       if (kind === "left") {
-        nextValue = clamp(start.leftWidth + dx, Math.min(minLeft, maxLeft), maxLeft);
+        const maxLeftForRight = Math.max(
+          bounds.minLeft,
+          Math.min(bounds.maxLeft, vw - bounds.minCenter - start.rightWidth),
+        );
+        nextValue = clamp(
+          start.leftWidth + dx,
+          Math.min(bounds.minLeft, maxLeftForRight),
+          maxLeftForRight,
+        );
         latest = { ...latest, leftWidth: nextValue };
       } else if (kind === "right") {
         const currentLeft = latest.leftWidth ?? start.leftWidth;
-        const maxRight = Math.max(minRight, Math.min(720, vw - currentLeft - minCenter));
-        nextValue = clamp(start.rightWidth - dx, Math.min(minRight, maxRight), maxRight);
+        const maxRight = Math.max(
+          bounds.minRight,
+          Math.min(bounds.maxRight, vw - currentLeft - bounds.minCenter),
+        );
+        nextValue = clamp(
+          start.rightWidth - dx,
+          Math.min(bounds.minRight, maxRight),
+          maxRight,
+        );
         latest = { ...latest, rightWidth: nextValue };
       } else if (kind === "projects") {
         const max = Math.max(40, Math.min(280, vh - 278 - 48 - 150));
         nextValue = clamp(start.projectsHeight - dy, 40, max);
         latest = { ...latest, projectsHeight: nextValue };
       } else if (kind === "composer") {
-        const max = Math.max(76, Math.min(300, vh - 44 - 24 - 160));
-        nextValue = clamp(start.composerHeight - dy, Math.min(76, max), max);
+        nextValue = clamp(
+          start.composerHeight - dy,
+          Math.min(76, bounds.composerMax),
+          bounds.composerMax,
+        );
         latest = { ...latest, composerHeight: nextValue };
       } else if (kind === "reply") {
-        const max = Math.max(76, Math.min(240, vh - 44 - 260));
-        nextValue = clamp(start.replyHeight - dy, Math.min(76, max), max);
+        nextValue = clamp(
+          start.replyHeight - dy,
+          Math.min(76, bounds.replyMax),
+          bounds.replyMax,
+        );
         latest = { ...latest, replyHeight: nextValue };
       } else {
-        const consoleMax = Math.max(
-          80,
-          Math.min(420, vh - 44 - start.composerHeight - 24 - 38 - 26 - 96),
-        );
-        nextValue = clamp(start.consoleHeight - dy, 80, consoleMax);
+        nextValue = clamp(start.consoleHeight - dy, 80, bounds.consoleMax);
         latest = { ...latest, consoleHeight: nextValue };
       }
       if (nextValue !== null) setCssVar(shell, kind, nextValue);

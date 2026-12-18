@@ -1,0 +1,42 @@
+{
+  "id": "lumina.debug-python",
+  "name": "Python Debugger",
+  "version": "0.1.0",
+  "protocolVersion": "1",
+  "description": "First-party Python debugging plugin backed by debugpy DAP.",
+  "runtime": "node-bridge",
+  "main": "./bin/lumina-debug-python.mjs",
+  "activationEvents": ["onDebug:python", "onLanguage:python"],
+  "permissions": ["workspace:read", "process:spawn", "debugger"],
+  "engines": { "lumina": ">=0.1.0" },
+  "contributes": {
+    "commands": ["python.debug.launch"],
+    "languages": ["python"],
+    "projectDetectors": ["python"],
+    "debuggers": [
+      {
+        "id": "python",
+        "name": "Python Debugger",
+        "adapter": "debugpy",
+        "languages": ["python"],
+        "extensions": [".py", ".pyw", ".pyi"],
+        "supportsLaunch": true,
+        "supportsAttach": true,
+        "defaultRequest": "launch",
+        "defaultStopOnEntry": true,
+        "programTemplate": "${file}",
+        "adapterCommand": [
+          "python",
+          "-m",
+          "debugpy.adapter",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "${debugPort}"
+        ],
+        "adapterEnv": []
+      }
+    ]
+  }
+}
+
